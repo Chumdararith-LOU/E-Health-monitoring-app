@@ -136,8 +136,8 @@ class Shell extends StatelessWidget {
 
 const _tabIcons = {
   AppTab.home: (Mdi.home, Mdi.homeOutline),
-  AppTab.record: (Mdi.plusCircle, Mdi.plusCircleOutline),
   AppTab.history: (Mdi.formatListBulleted, Mdi.formatListBulleted),
+  AppTab.record: (Mdi.plusCircle, Mdi.plusCircleOutline),
   AppTab.reports: (Mdi.chartLine, Mdi.chartLine),
   AppTab.settings: (Mdi.cog, Mdi.cogOutline),
 };
