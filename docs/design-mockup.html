@@ -1,0 +1,779 @@
+<!doctype html>
+<html lang="km">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>E-Health Monitoring App — Interactive UI Blueprint</title>
+  <style>
+    @font-face { font-family: 'Google Sans'; font-weight: 400; font-display: swap; src: url('../web/src/assets/fonts/GoogleSans-400Regular.woff2') format('woff2'); }
+    @font-face { font-family: 'Google Sans'; font-weight: 600; font-display: swap; src: url('../web/src/assets/fonts/GoogleSans-600SemiBold.woff2') format('woff2'); }
+    @font-face { font-family: 'Google Sans'; font-weight: 700; font-display: swap; src: url('../web/src/assets/fonts/GoogleSans-700Bold.woff2') format('woff2'); }
+    @font-face { font-family: 'Noto Sans Khmer'; font-weight: 400; font-display: swap; src: url('../web/src/assets/fonts/NotoSansKhmer-400Regular.woff2') format('woff2'); unicode-range: U+1780-17FF, U+19E0-19FF; }
+    @font-face { font-family: 'Noto Sans Khmer'; font-weight: 600; font-display: swap; src: url('../web/src/assets/fonts/NotoSansKhmer-600SemiBold.woff2') format('woff2'); unicode-range: U+1780-17FF, U+19E0-19FF; }
+    @font-face { font-family: 'Noto Sans Khmer'; font-weight: 700; font-display: swap; src: url('../web/src/assets/fonts/NotoSansKhmer-700Bold.woff2') format('woff2'); unicode-range: U+1780-17FF, U+19E0-19FF; }
+
+    :root {
+      --bg: #f3f5f7;
+      --surface: #ffffff;
+      --surface-alt: #f8fafb;
+      --border: #d3dae0;
+      --border-strong: #9aa6b2;
+      --divider: #e6eaee;
+      --text: #141a21;
+      --text-muted: #4b5763;
+      --primary: #0b5cab;
+      --primary-pressed: #084a8a;
+      --primary-soft: #e5eff9;
+      --on-primary: #ffffff;
+      --ok: #1a7a3a;      --ok-soft: #e3f3e8;
+      --high: #b3261e;    --high-soft: #fce9e7;
+      --low: #8a4b00;     --low-soft: #fff1db;
+      --missed: #5b6470;  --missed-soft: #eceff2;
+      --series-1: #257de0;
+      --series-2: #f47230;
+      --band: #e6f6ec;
+      --band-stroke: #4ade80;
+      --grid: #e3e7eb;
+      --font: 'Google Sans', 'Noto Sans Khmer', system-ui, -apple-system, sans-serif;
+      --shadow: 0 1px 3px rgba(16, 24, 40, 0.08);
+      --shadow-lg: 0 14px 36px rgba(16, 24, 40, 0.14);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    html[lang="en"] body { line-height: 1.45; }
+
+    /* Top showcase bar */
+    .topbar {
+      position: sticky; top: 0; z-index: 20;
+      background: var(--primary); color: var(--on-primary);
+      padding: 12px 24px;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 16px;
+      box-shadow: var(--shadow);
+    }
+    .brand { font-weight: 700; font-size: 1.1rem; display: flex; align-items: center; gap: 10px; }
+    .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: #4ade80; }
+    .nav-pills { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+    .pill-btn {
+      border: 1px solid rgba(255,255,255,0.35);
+      background: transparent; color: #fff;
+      padding: 8px 14px; border-radius: 999px;
+      font: inherit; font-size: 0.9rem; font-weight: 600; cursor: pointer;
+      min-height: 40px;
+    }
+    .pill-btn.active { background: #fff; color: var(--primary); border-color: #fff; }
+    .lang-toggle {
+      display: inline-flex; background: rgba(255,255,255,0.16);
+      border-radius: 999px; padding: 3px;
+    }
+    .lang-toggle button {
+      border: 0; background: transparent; color: #fff; font: inherit;
+      font-size: 0.85rem; font-weight: 600; padding: 5px 12px; border-radius: 999px; cursor: pointer;
+    }
+    .lang-toggle button.active { background: #fff; color: var(--primary); }
+
+    .container { max-width: 1180px; margin: 24px auto 48px; padding: 0 20px; }
+    .section { display: none; }
+    .section.active { display: block; }
+    .section-intro {
+      margin-bottom: 18px; color: var(--text-muted); font-size: 0.95rem;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .owner-tag {
+      background: var(--primary-soft); color: var(--primary);
+      padding: 4px 12px; border-radius: 999px; font-weight: 600; font-size: 0.85rem;
+    }
+
+    /* Shared cards, badges, buttons */
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 20px; box-shadow: var(--shadow);
+    }
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 600;
+    }
+    .badge.ok { background: var(--ok-soft); color: var(--ok); }
+    .badge.high { background: var(--high-soft); color: var(--high); }
+    .badge.low { background: var(--low-soft); color: var(--low); }
+    .badge.muted { background: var(--missed-soft); color: var(--missed); }
+    .badge.primary { background: var(--primary-soft); color: var(--primary); }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      min-height: 44px; padding: 10px 18px; border-radius: 12px;
+      font: inherit; font-weight: 600; font-size: 0.95rem; cursor: pointer; border: 1.5px solid transparent;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-pressed); }
+    .btn-outline { background: #fff; color: var(--primary); border-color: var(--primary); }
+    .btn-soft { background: var(--primary-soft); color: var(--primary); }
+    .btn-full { width: 100%; }
+
+    /* TAB 1: Web Glooko-inspired */
+    .web-grid { display: grid; gap: 20px; }
+    .kpi-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 16px 18px;
+    }
+    .kpi.alert { background: var(--high-soft); border-color: #f2c3be; }
+    .kpi-label { font-size: 0.85rem; color: var(--text-muted); font-weight: 600; }
+    .kpi-val { font-size: 1.75rem; font-weight: 700; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+    .kpi.alert .kpi-val { color: var(--high); }
+    .kpi-sub { font-size: 0.8rem; color: var(--text-muted); }
+
+    table { width: 100%; border-collapse: collapse; }
+    th {
+      text-align: left; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.03em;
+      color: var(--text-muted); background: var(--surface-alt);
+      padding: 12px 14px; border-bottom: 1px solid var(--border);
+    }
+    td { padding: 14px; border-bottom: 1px solid var(--divider); vertical-align: middle; }
+    tr:last-child td { border-bottom: 0; }
+    tr:hover td { background: #f9fbfd; }
+    .p-name { font-weight: 700; display: block; }
+    .p-sub { font-size: 0.82rem; color: var(--text-muted); }
+
+    .seg {
+      display: inline-flex; background: var(--surface-alt);
+      border: 1px solid var(--border); border-radius: 10px; padding: 3px;
+    }
+    .seg button {
+      border: 0; background: transparent; padding: 6px 14px; border-radius: 8px;
+      font: inherit; font-size: 0.85rem; font-weight: 600; color: var(--text-muted); cursor: pointer;
+    }
+    .seg button.active { background: var(--primary); color: #fff; }
+
+    /* Phone Mockup Frame */
+    .phones-row {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 390px));
+      justify-content: center; gap: 28px;
+    }
+    .phone {
+      background: var(--bg);
+      border: 10px solid #1e293b; border-radius: 38px;
+      box-shadow: var(--shadow-lg); overflow: hidden;
+      display: flex; flex-direction: column; min-height: 700px; position: relative;
+    }
+    .phone-status {
+      background: var(--surface); padding: 10px 20px 6px;
+      display: flex; justify-content: space-between; font-size: 0.78rem; font-weight: 700; color: var(--text);
+    }
+    .phone-body { flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+    .phone-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 16px;
+    }
+    .phone-nav {
+      background: var(--surface); border-top: 1px solid var(--divider);
+      display: grid; grid-template-columns: repeat(5, 1fr); align-items: center;
+      padding: 8px 6px 12px; text-align: center; font-size: 0.7rem; color: var(--text-muted);
+    }
+    .phone-nav .active { color: var(--primary); font-weight: 700; }
+    .fab-center {
+      width: 54px; height: 54px; border-radius: 50%;
+      background: var(--primary); color: #fff;
+      display: grid; place-items: center; margin: -24px auto 0;
+      font-size: 1.8rem; font-weight: 700; box-shadow: 0 6px 18px rgba(11,92,171,0.38);
+      border: 4px solid var(--surface);
+    }
+    .invite-code {
+      font-size: 2rem; font-weight: 700; letter-spacing: 0.25em;
+      color: var(--primary); background: var(--primary-soft);
+      border-radius: 14px; padding: 14px; text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .partner-row {
+      display: flex; align-items: center; gap: 12px; padding: 10px 0;
+      border-bottom: 1px solid var(--divider);
+    }
+    .partner-row:last-child { border-bottom: 0; }
+    .avatar {
+      width: 40px; height: 40px; border-radius: 50%;
+      background: var(--primary-soft); color: var(--primary);
+      display: grid; place-items: center; font-weight: 700; flex: none;
+    }
+
+    /* OCR Camera Phone (Blood Snap pattern, E-Health theme) */
+    .phone.dark { background: #0f172a; color: #fff; }
+    .camera-stage {
+      flex: 1; position: relative;
+      background: radial-gradient(circle at 50% 42%, #243447 0%, #0f172a 75%);
+      display: flex; flex-direction: column; justify-content: space-between; padding: 16px;
+    }
+    .cam-top { display: flex; align-items: center; justify-content: space-between; }
+    .cam-circle {
+      width: 40px; height: 40px; border-radius: 50%;
+      background: rgba(255,255,255,0.14); color: #fff; border: 0;
+      display: grid; place-items: center; font-size: 1.1rem; cursor: pointer;
+    }
+    .cam-mode {
+      background: rgba(11,92,171,0.85); color: #fff;
+      padding: 6px 14px; border-radius: 999px; font-weight: 700; font-size: 0.85rem;
+    }
+    .lcd-frame-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+    .lcd-frame {
+      width: 260px; height: 175px; position: relative;
+      background: rgba(11, 92, 171, 0.12);
+      border-radius: 14px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 6px;
+    }
+    /* Crisp white corner brackets */
+    .lcd-frame::before, .lcd-frame::after,
+    .lcd-corners::before, .lcd-corners::after {
+      content: ""; position: absolute; width: 28px; height: 28px;
+      border: 4px solid #ffffff;
+    }
+    .lcd-frame::before { top: -2px; left: -2px; border-right: 0; border-bottom: 0; border-top-left-radius: 12px; }
+    .lcd-frame::after { top: -2px; right: -2px; border-left: 0; border-bottom: 0; border-top-right-radius: 12px; }
+    .lcd-corners::before { bottom: -2px; left: -2px; border-right: 0; border-top: 0; border-bottom-left-radius: 12px; }
+    .lcd-corners::after { bottom: -2px; right: -2px; border-left: 0; border-top: 0; border-bottom-right-radius: 12px; }
+    .lcd-hint-pill {
+      background: rgba(15,23,42,0.75); color: #e2e8f0;
+      padding: 5px 12px; border-radius: 999px; font-size: 0.85rem; font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    .cam-controls { display: flex; flex-direction: column; align-items: center; gap: 14px; padding-bottom: 8px; }
+    .mode-pills { display: flex; gap: 8px; }
+    .mode-pills button {
+      border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.1);
+      color: #fff; padding: 6px 14px; border-radius: 999px; font: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer;
+    }
+    .mode-pills button.active { background: var(--primary); border-color: #60a5fa; }
+    .shutter-row { display: flex; align-items: center; justify-content: center; gap: 36px; width: 100%; }
+    .shutter {
+      width: 68px; height: 68px; border-radius: 50%;
+      background: #fff; border: 5px solid rgba(11,92,171,0.75);
+      box-shadow: 0 0 0 4px rgba(255,255,255,0.25); cursor: pointer;
+    }
+
+    /* Validation Bottom Sheet */
+    .frozen-top {
+      background: #1e293b; padding: 18px 16px 26px; text-align: center;
+    }
+    .lcd-crop {
+      display: inline-flex; flex-direction: column; align-items: center;
+      background: #cbd5e1; color: #0f172a; border: 3px solid #94a3b8;
+      border-radius: 10px; padding: 10px 26px; font-family: ui-monospace, monospace;
+      font-weight: 800; letter-spacing: 0.08em;
+    }
+    .sheet {
+      flex: 1; background: var(--surface); color: var(--text);
+      border-radius: 24px 24px 0 0; margin-top: -14px;
+      padding: 12px 18px 18px; display: flex; flex-direction: column; gap: 14px;
+    }
+    .sheet-handle { width: 42px; height: 5px; background: var(--border); border-radius: 99px; margin: 0 auto; }
+    .ocr-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .ocr-box {
+      border: 1.5px solid var(--border); border-radius: 14px; padding: 10px 8px;
+      text-align: center; background: var(--surface-alt);
+    }
+    .ocr-box.warn { border-color: #d97706; background: var(--low-soft); }
+    .ocr-box label { display: block; font-size: 0.72rem; font-weight: 700; color: var(--text-muted); }
+    .ocr-box input {
+      width: 100%; border: 0; background: transparent; text-align: center;
+      font: inherit; font-size: 1.45rem; font-weight: 700; color: var(--text);
+      margin-top: 2px; font-variant-numeric: tabular-nums;
+    }
+    .ocr-box span { font-size: 0.72rem; color: var(--text-muted); }
+    .fallback-banner {
+      background: var(--low-soft); color: var(--low); border: 1px solid #f59e0b;
+      border-radius: 12px; padding: 10px 12px; font-size: 0.82rem; font-weight: 600;
+    }
+
+    @media (max-width: 780px) {
+      .kpi-row { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span data-i18n="appTitle">E-Health · គំរូរចនា UI (Theme របស់យើង)</span>
+    </div>
+    <nav class="nav-pills" role="tablist">
+      <button class="pill-btn active" onclick="showTab('web', this)" data-i18n="tabWeb">1. Web គ្រូពេទ្យ (Glooko)</button>
+      <button class="pill-btn" onclick="showTab('mobile', this)" data-i18n="tabMobile">2. ទូរស័ព្ទ អ្នកជំងឺ &amp; ភ្ជាប់ (Health2Sync)</button>
+      <button class="pill-btn" onclick="showTab('ocr', this)" data-i18n="tabOcr">3. ស្កេន OCR (Blood Snap)</button>
+    </nav>
+    <div class="lang-toggle">
+      <button id="btn-km" class="active" onclick="setLang('km')">ខ្មែរ</button>
+      <button id="btn-en" onclick="setLang('en')">EN</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ==================== TAB 1: WEB DOCTOR & REPORTS ==================== -->
+    <section id="sec-web" class="section active">
+      <div class="section-intro">
+        <span data-i18n="webIntro">ផ្ទាំងគ្រូពេទ្យស្អាត (តារាងពណ៌ស-ប្រផេះ) + កាតសង្ខេប និងក្រាហ្វតំបន់ធម្មតាពណ៌បៃតងស្រាល</span>
+        <span class="owner-tag">US-10 · US-11 · US-12 (Rith &amp; Phayuk)</span>
+      </div>
+
+      <div class="web-grid">
+        <!-- Population Tracker Table -->
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
+            <h2 style="margin:0; font-size:1.15rem;" data-i18n="popTitle">អ្នកជំងឺរបស់ខ្ញុំ (តម្រៀបតាមអ្នកត្រូវការយកចិត្តទុកដាក់)</h2>
+            <span class="badge high" data-i18n="needAttn">ត្រូវការយកចិត្តទុកដាក់៖ ២</span>
+          </div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th data-i18n="colPatient">អ្នកជំងឺ</th>
+                  <th data-i18n="colLatest">ចុងក្រោយ</th>
+                  <th data-i18n="colAvg7">មធ្យម ៧ ថ្ងៃ</th>
+                  <th data-i18n="colFlags">សញ្ញាព្រមាន</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <span class="p-name" data-i18n="p1Name">មាស សុភា</span>
+                    <span class="p-sub" data-i18n="p1Sub">អាយុ ៦៤ ឆ្នាំ · លើសឈាម</span>
+                  </td>
+                  <td><strong style="color:var(--high);">159/106</strong> <span class="p-sub">mmHg</span></td>
+                  <td>152/98 mmHg</td>
+                  <td><span class="badge high" data-i18n="flagHigh">▲ ខ្ពស់ · ៥ លើក</span></td>
+                </tr>
+                <tr>
+                  <td>
+                    <span class="p-name" data-i18n="p2Name">ជា វុទ្ធី</span>
+                    <span class="p-sub" data-i18n="p2Sub">អាយុ ៥៨ ឆ្នាំ · ទឹកនោមផ្អែម</span>
+                  </td>
+                  <td><strong style="color:var(--high);">166</strong> <span class="p-sub">mg/dL</span></td>
+                  <td>154 mg/dL</td>
+                  <td><span class="badge low" data-i18n="flagMissed">⏱ ខកខាន ២ ថ្ងៃ</span></td>
+                </tr>
+                <tr>
+                  <td>
+                    <span class="p-name" data-i18n="p3Name">សុខ ដារ៉ា</span>
+                    <span class="p-sub" data-i18n="p3Sub">អាយុ ៦១ ឆ្នាំ · លើសឈាម</span>
+                  </td>
+                  <td><strong style="color:var(--ok);">118/76</strong> <span class="p-sub">mmHg</span></td>
+                  <td>120/78 mmHg</td>
+                  <td><span class="badge ok" data-i18n="flagOk">✓ ធម្មតា</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Patient Report KPI + Green Normal Band Chart -->
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+            <div>
+              <h2 style="margin:0; font-size:1.15rem;" data-i18n="repTitle">របាយការណ៍៖ មាស សុភា</h2>
+              <span class="p-sub" data-i18n="repSub">តំបន់ធម្មតា (ពណ៌បៃតងស្រាល)៖ 90–129 / 60–84 mmHg</span>
+            </div>
+            <div class="seg">
+              <button onclick="setRange(this, '7')">7d</button>
+              <button class="active" onclick="setRange(this, '30')">30d</button>
+              <button onclick="setRange(this, '90')">90d</button>
+            </div>
+          </div>
+
+          <div class="kpi-row" style="margin-bottom:18px;">
+            <div class="kpi">
+              <div class="kpi-label" data-i18n="kpiBp">សម្ពាធឈាម · មធ្យម</div>
+              <div class="kpi-val">155/95 <span class="p-sub">mmHg</span></div>
+              <div class="kpi-sub">Min 134/81 · Max 171/106</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-label" data-i18n="kpiGlu">ជាតិស្ករ · មធ្យម</div>
+              <div class="kpi-val">110 <span class="p-sub">mg/dL</span></div>
+              <div class="kpi-sub">Min 89 · Max 137</div>
+            </div>
+            <div class="kpi alert">
+              <div class="kpi-label" data-i18n="kpiDays">កត់ត្រា 27 ក្នុង 30 ថ្ងៃ</div>
+              <div class="kpi-val">27</div>
+              <div class="kpi-sub" data-i18n="kpiOor">លើស/ក្រោមកម្រិតធម្មតា 27 លើក</div>
+            </div>
+          </div>
+
+          <!-- Shaded Green Normal Range Chart -->
+          <div style="border:1px solid var(--divider); border-radius:12px; padding:14px;">
+            <div style="display:flex; gap:16px; font-size:0.82rem; margin-bottom:8px; flex-wrap:wrap;">
+              <span><i style="display:inline-block;width:14px;height:4px;background:var(--series-1);vertical-align:middle;margin-right:6px;border-radius:2px;"></i>Systolic</span>
+              <span><i style="display:inline-block;width:14px;height:4px;background:var(--series-2);vertical-align:middle;margin-right:6px;border-radius:2px;"></i>Diastolic</span>
+              <span><i style="display:inline-block;width:14px;height:10px;background:var(--band);border:1px solid var(--band-stroke);vertical-align:middle;margin-right:6px;border-radius:2px;"></i><span data-i18n="normalBand">កម្រិតធម្មតា</span></span>
+            </div>
+            <svg viewBox="0 0 760 200" style="width:100%; height:auto; display:block;">
+              <!-- Green shaded normal band (90-129) -->
+              <rect x="44" y="88" width="700" height="44" fill="var(--band)" />
+              <line x1="44" x2="744" y1="88" y2="88" stroke="var(--band-stroke)" stroke-dasharray="5 4" stroke-width="1.5" />
+              <line x1="44" x2="744" y1="132" y2="132" stroke="var(--band-stroke)" stroke-dasharray="5 4" stroke-width="1.5" />
+              <!-- Gridlines -->
+              <line x1="44" x2="744" y1="40" y2="40" stroke="var(--grid)" />
+              <line x1="44" x2="744" y1="168" y2="168" stroke="var(--grid)" />
+              <text x="36" y="44" text-anchor="end" font-size="11" fill="#5b6470">170</text>
+              <text x="36" y="92" text-anchor="end" font-size="11" fill="#1a7a3a" font-weight="600">129</text>
+              <text x="36" y="136" text-anchor="end" font-size="11" fill="#1a7a3a" font-weight="600">90</text>
+              <text x="36" y="172" text-anchor="end" font-size="11" fill="#5b6470">60</text>
+              <!-- Systolic line -->
+              <polyline fill="none" stroke="var(--series-1)" stroke-width="2.5" stroke-linejoin="round"
+                points="60,65 150,55 240,72 330,48 420,62 510,58 600,74 690,52" />
+              <!-- Diastolic line -->
+              <polyline fill="none" stroke="var(--series-2)" stroke-width="2.5" stroke-linejoin="round"
+                points="60,122 150,115 240,126 330,108 420,118 510,112 600,124 690,105" />
+              <g fill="var(--series-1)">
+                <circle cx="60" cy="65" r="4"/><circle cx="150" cy="55" r="4"/><circle cx="240" cy="72" r="4"/><circle cx="330" cy="48" r="4"/>
+                <circle cx="420" cy="62" r="4"/><circle cx="510" cy="58" r="4"/><circle cx="600" cy="74" r="4"/><circle cx="690" cy="52" r="4"/>
+              </g>
+              <g fill="var(--series-2)">
+                <circle cx="60" cy="122" r="4"/><circle cx="150" cy="115" r="4"/><circle cx="240" cy="126" r="4"/><circle cx="330" cy="108" r="4"/>
+                <circle cx="420" cy="118" r="4"/><circle cx="510" cy="112" r="4"/><circle cx="600" cy="124" r="4"/><circle cx="690" cy="105" r="4"/>
+              </g>
+            </svg>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: MOBILE HOME & PARTNERS ==================== -->
+    <section id="sec-mobile" class="section">
+      <div class="section-intro">
+        <span data-i18n="mobIntro">អេក្រង់ទូរស័ព្ទសម្រាប់មនុស្សចាស់ (អក្សរធំ ប៊ូតុង + កណ្តាល) + ទំព័រភ្ជាប់គ្រួសារ/គ្រូពេទ្យដោយកូដ ៦ ខ្ទង់</span>
+        <span class="owner-tag">US-14 (Rith) · US-03 (Phayuk)</span>
+      </div>
+
+      <div class="phones-row">
+        <!-- Phone 1: Patient Home -->
+        <div class="phone">
+          <div class="phone-status"><span>07:30</span><span>5G · 92%</span></div>
+          <div class="phone-body">
+            <div>
+              <div style="font-size:1.25rem; font-weight:700;" data-i18n="mGreet">អរុណសួស្តី, សុខ ដារ៉ា</div>
+              <div class="p-sub" data-i18n="mRem">🔔 ការរំលឹកពេលព្រឹក៖ 07:30</div>
+            </div>
+
+            <!-- Today Status Card -->
+            <div class="phone-card" style="border-left:5px solid var(--ok);">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span class="badge ok" data-i18n="mDoneToday">✓ កត់ត្រារួចហើយថ្ងៃនេះ</span>
+                <span class="p-sub">07:15</span>
+              </div>
+              <div style="font-size:2rem; font-weight:700; margin-top:8px; font-variant-numeric:tabular-nums;">
+                122/78 <span class="p-sub">mmHg</span>
+              </div>
+              <div class="p-sub" data-i18n="mLatestSub">ជីពចរ 70 bpm · ជាតិស្ករ 104 mg/dL</div>
+            </div>
+
+            <!-- 7-day Mini Trend -->
+            <div class="phone-card">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                <strong data-i18n="mTrend">និន្នាការ ៧ ថ្ងៃ</strong>
+                <span class="badge ok" data-i18n="flagOk">✓ ធម្មតា</span>
+              </div>
+              <svg viewBox="0 0 300 84" style="width:100%; height:auto; display:block;">
+                <rect x="0" y="22" width="300" height="36" rx="6" fill="var(--band)" />
+                <polyline fill="none" stroke="var(--primary)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"
+                  points="14,36 60,32 106,42 152,28 198,38 244,34 286,36" />
+                <g fill="var(--primary)">
+                  <circle cx="14" cy="36" r="4"/><circle cx="60" cy="32" r="4"/><circle cx="106" cy="42" r="4"/>
+                  <circle cx="152" cy="28" r="4"/><circle cx="198" cy="38" r="4"/><circle cx="244" cy="34" r="4"/><circle cx="286" cy="36" r="4"/>
+                </g>
+              </svg>
+            </div>
+
+            <button class="btn btn-primary btn-full" style="font-size:1.05rem; min-height:52px;" data-i18n="mRecNow">
+              ＋ កត់ត្រាឥឡូវនេះ (ថត ឬ វាយ)
+            </button>
+          </div>
+          <div class="phone-nav">
+            <div class="active" data-i18n="navHome">ទំព័រដើម</div>
+            <div data-i18n="navHist">ប្រវត្តិ</div>
+            <div><div class="fab-center">＋</div></div>
+            <div data-i18n="navRep">របាយការណ៍</div>
+            <div data-i18n="navSet">ការកំណត់</div>
+          </div>
+        </div>
+
+        <!-- Phone 2: Partners / Invite Code -->
+        <div class="phone">
+          <div class="phone-status"><span>07:32</span><span>5G · 92%</span></div>
+          <div class="phone-body">
+            <div style="font-size:1.2rem; font-weight:700;" data-i18n="pLinkTitle">ក្រុមថែទាំ និងគ្រួសារ</div>
+
+            <!-- Invite Code Card -->
+            <div class="phone-card" style="display:flex; flex-direction:column; gap:10px;">
+              <strong data-i18n="pInvHead">អញ្ជើញគ្រូពេទ្យ ឬ គ្រួសារ</strong>
+              <span class="p-sub" data-i18n="pInvDesc">ចែករំលែកកូដ ៦ ខ្ទង់នេះ (មានសុពលភាព ២៤ ម៉ោង)</span>
+              <div id="invite-code" class="invite-code">482 915</div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                <button class="btn btn-outline" onclick="regenCode()" data-i18n="pNewCode">បង្កើតកូដថ្មី</button>
+                <button class="btn btn-primary" onclick="copyCode()" id="copy-btn" data-i18n="pCopy">ចម្លងកូដ</button>
+              </div>
+            </div>
+
+            <!-- Linked Accounts -->
+            <div class="phone-card">
+              <strong style="display:block; margin-bottom:8px;" data-i18n="pLinkedList">អ្នកដែលបានភ្ជាប់ (៣)</strong>
+              <div class="partner-row">
+                <div class="avatar">LB</div>
+                <div style="flex:1;">
+                  <div class="p-name">Dr. Lim Bunthoeun</div>
+                  <span class="badge primary" data-i18n="roleDoc">គ្រូពេទ្យ</span>
+                </div>
+                <span class="badge ok" data-i18n="active">សកម្ម</span>
+              </div>
+              <div class="partner-row">
+                <div class="avatar">SN</div>
+                <div style="flex:1;">
+                  <div class="p-name">Sok Nita</div>
+                  <span class="badge muted" data-i18n="roleFam">គ្រួសារ (មើលតែប៉ុណ្ណោះ)</span>
+                </div>
+                <span class="badge ok" data-i18n="active">សកម្ម</span>
+              </div>
+              <div class="partner-row">
+                <div class="avatar">OM</div>
+                <div style="flex:1;">
+                  <div class="p-name">Dr. Ouk Malis</div>
+                  <span class="badge primary" data-i18n="roleDoc">គ្រូពេទ្យ</span>
+                </div>
+                <span class="badge low" data-i18n="pending">រង់ចាំ</span>
+              </div>
+            </div>
+          </div>
+          <div class="phone-nav">
+            <div data-i18n="navHome">ទំព័រដើម</div>
+            <div data-i18n="navHist">ប្រវត្តិ</div>
+            <div><div class="fab-center">＋</div></div>
+            <div data-i18n="navRep">របាយការណ៍</div>
+            <div class="active" data-i18n="navSet">ការកំណត់</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: OCR CAMERA & VALIDATION SHEET ==================== -->
+    <section id="sec-ocr" class="section">
+      <div class="section-intro">
+        <span data-i18n="ocrIntro">លំហូរថតស្កេន OCR (ស៊ុមពណ៌សតម្រឹមអេក្រង់ LCD) + ផ្ទាំងផ្ទៀងផ្ទាត់អាចកែលេខបានមុនរក្សាទុក</span>
+        <span class="owner-tag">US-07 · US-08 · US-09 (Phak)</span>
+      </div>
+
+      <div class="phones-row">
+        <!-- Phone 1: Camera Viewfinder with Bounding Box -->
+        <div class="phone dark">
+          <div class="camera-stage">
+            <div class="cam-top">
+              <button class="cam-circle" aria-label="Close">✕</button>
+              <span class="cam-mode" id="cam-mode-pill">● BP</span>
+              <button class="cam-circle" aria-label="Flash">⚡</button>
+            </div>
+
+            <div class="lcd-frame-wrap">
+              <div class="lcd-frame">
+                <div class="lcd-corners"></div>
+                <div class="lcd-hint-pill" id="cam-hint-pill">e.g. 128 / 82</div>
+              </div>
+              <div style="text-align:center; font-size:0.88rem; color:#e2e8f0; max-width:260px;" data-i18n="ocrGuide">
+                ដាក់អេក្រង់ឧបករណ៍វាស់សម្ពាធឈាម ឬ ជាតិស្ករ ឱ្យចំក្នុងស៊ុមពណ៌ស
+              </div>
+            </div>
+
+            <div class="cam-controls">
+              <div class="mode-pills">
+                <button class="active" onclick="setOcrMode('bp', this)" data-i18n="modeBp">សម្ពាធឈាម (BP)</button>
+                <button onclick="setOcrMode('glu', this)" data-i18n="modeGlu">ជាតិស្ករ (Glucose)</button>
+              </div>
+              <div class="shutter-row">
+                <span style="width:40px;"></span>
+                <button class="shutter" aria-label="Capture"></button>
+                <button class="cam-circle" title="Gallery">🖼</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Phone 2: Frozen Photo + Slide-up Validation Bottom Sheet -->
+        <div class="phone dark">
+          <div class="frozen-top">
+            <div style="font-size:0.78rem; color:#94a3b8; margin-bottom:8px;" data-i18n="ocrFrozen">រូបភាពអេក្រង់ដែលបានថត (ប្រៀបធៀបលេខ)</div>
+            <div class="lcd-crop">
+              <div style="font-size:1.5rem;">SYS 132</div>
+              <div style="font-size:1.35rem;">DIA &nbsp;84</div>
+              <div style="font-size:1.05rem;">PUL &nbsp;72</div>
+            </div>
+          </div>
+
+          <div class="sheet">
+            <div class="sheet-handle"></div>
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong style="font-size:1.1rem;" data-i18n="ocrVerify">ផ្ទៀងផ្ទាត់លេខមុនរក្សាទុក</strong>
+              <button class="btn btn-soft" style="min-height:34px; padding:4px 10px; font-size:0.78rem;" onclick="toggleFallback()" data-i18n="ocrToggleWarn">សាកល្បងលេខមិនច្បាស់</button>
+            </div>
+
+            <div id="fallback-box" class="fallback-banner" style="display:none;" data-i18n="ocrFallbackMsg">
+              ⚠️ លេខជីពចរ (PULSE) អាចមិនច្បាស់ — សូមពិនិត្យ ឬ វាយកែដោយដៃមុនពេលរក្សាទុក។
+            </div>
+
+            <div class="ocr-grid">
+              <div class="ocr-box">
+                <label>SYS</label>
+                <input type="number" value="132" />
+                <span>mmHg</span>
+              </div>
+              <div class="ocr-box">
+                <label>DIA</label>
+                <input type="number" value="84" />
+                <span>mmHg</span>
+              </div>
+              <div id="pul-box" class="ocr-box">
+                <label>PULSE</label>
+                <input type="number" value="72" />
+                <span>bpm</span>
+              </div>
+            </div>
+
+            <div class="p-sub" style="text-align:center;" data-i18n="ocrTapEdit">
+              ចុចលើលេខណាមួយដើម្បីកែប្រែ ប្រសិនបើ OCR អានខុស
+            </div>
+
+            <div style="margin-top:auto; display:grid; grid-template-columns:1fr 1.6fr; gap:10px;">
+              <button class="btn btn-outline" data-i18n="ocrRetake">ថតម្តងទៀត</button>
+              <button class="btn btn-primary" data-i18n="ocrSave">បញ្ជាក់ និង រក្សាទុក</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const copy = {
+      km: {
+        appTitle: 'E-Health · គំរូរចនា UI (Theme របស់យើង)',
+        tabWeb: '1. Web គ្រូពេទ្យ (Glooko)',
+        tabMobile: '2. ទូរស័ព្ទ អ្នកជំងឺ & ភ្ជាប់ (Health2Sync)',
+        tabOcr: '3. ស្កេន OCR (Blood Snap)',
+        webIntro: 'ផ្ទាំងគ្រូពេទ្យស្អាត (តារាងពណ៌ស-ប្រផេះ) + កាតសង្ខេប និងក្រាហ្វតំបន់ធម្មតាពណ៌បៃតងស្រាល',
+        popTitle: 'អ្នកជំងឺរបស់ខ្ញុំ (តម្រៀបតាមអ្នកត្រូវការយកចិត្តទុកដាក់)',
+        needAttn: 'ត្រូវការយកចិត្តទុកដាក់៖ ២',
+        colPatient: 'អ្នកជំងឺ', colLatest: 'ចុងក្រោយ', colAvg7: 'មធ្យម ៧ ថ្ងៃ', colFlags: 'សញ្ញាព្រមាន',
+        p1Name: 'មាស សុភា', p1Sub: 'អាយុ ៦៤ ឆ្នាំ · លើសឈាម',
+        p2Name: 'ជា វុទ្ធី', p2Sub: 'អាយុ ៥៨ ឆ្នាំ · ទឹកនោមផ្អែម',
+        p3Name: 'សុខ ដារ៉ា', p3Sub: 'អាយុ ៦១ ឆ្នាំ · លើសឈាម',
+        flagHigh: '▲ ខ្ពស់ · ៥ លើក', flagMissed: '⏱ ខកខាន ២ ថ្ងៃ', flagOk: '✓ ធម្មតា',
+        repTitle: 'របាយការណ៍៖ មាស សុភា',
+        repSub: 'តំបន់ធម្មតា (ពណ៌បៃតងស្រាល)៖ 90–129 / 60–84 mmHg',
+        kpiBp: 'សម្ពាធឈាម · មធ្យម', kpiGlu: 'ជាតិស្ករ · មធ្យម',
+        kpiDays: 'កត់ត្រា 27 ក្នុង 30 ថ្ងៃ', kpiOor: 'លើស/ក្រោមកម្រិតធម្មតា 27 លើក',
+        normalBand: 'កម្រិតធម្មតា',
+        mobIntro: 'អេក្រង់ទូរស័ព្ទសម្រាប់មនុស្សចាស់ (អក្សរធំ ប៊ូតុង + កណ្តាល) + ទំព័រភ្ជាប់គ្រួសារ/គ្រូពេទ្យដោយកូដ ៦ ខ្ទង់',
+        mGreet: 'អរុណសួស្តី, សុខ ដារ៉ា', mRem: '🔔 ការរំលឹកពេលព្រឹក៖ 07:30',
+        mDoneToday: '✓ កត់ត្រារួចហើយថ្ងៃនេះ', mLatestSub: 'ជីពចរ 70 bpm · ជាតិស្ករ 104 mg/dL',
+        mTrend: 'និន្នាការ ៧ ថ្ងៃ', mRecNow: '＋ កត់ត្រាឥឡូវនេះ (ថត ឬ វាយ)',
+        navHome: 'ទំព័រដើម', navHist: 'ប្រវត្តិ', navRep: 'របាយការណ៍', navSet: 'ការកំណត់',
+        pLinkTitle: 'ក្រុមថែទាំ និងគ្រួសារ', pInvHead: 'អញ្ជើញគ្រូពេទ្យ ឬ គ្រួសារ',
+        pInvDesc: 'ចែករំលែកកូដ ៦ ខ្ទង់នេះ (មានសុពលភាព ២៤ ម៉ោង)', pNewCode: 'បង្កើតកូដថ្មី', pCopy: 'ចម្លងកូដ',
+        pLinkedList: 'អ្នកដែលបានភ្ជាប់ (៣)', roleDoc: 'គ្រូពេទ្យ', roleFam: 'គ្រួសារ (មើលតែប៉ុណ្ណោះ)',
+        active: 'សកម្ម', pending: 'រង់ចាំ',
+        ocrIntro: 'លំហូរថតស្កេន OCR (ស៊ុមពណ៌សតម្រឹមអេក្រង់ LCD) + ផ្ទាំងផ្ទៀងផ្ទាត់អាចកែលេខបានមុនរក្សាទុក',
+        ocrGuide: 'ដាក់អេក្រង់ឧបករណ៍វាស់សម្ពាធឈាម ឬ ជាតិស្ករ ឱ្យចំក្នុងស៊ុមពណ៌ស',
+        modeBp: 'សម្ពាធឈាម (BP)', modeGlu: 'ជាតិស្ករ (Glucose)',
+        ocrFrozen: 'រូបភាពអេក្រង់ដែលបានថត (ប្រៀបធៀបលេខ)',
+        ocrVerify: 'ផ្ទៀងផ្ទាត់លេខមុនរក្សាទុក', ocrToggleWarn: 'សាកល្បងលេខមិនច្បាស់',
+        ocrFallbackMsg: '⚠️ លេខជីពចរ (PULSE) អាចមិនច្បាស់ — សូមពិនិត្យ ឬ វាយកែដោយដៃមុនពេលរក្សាទុក។',
+        ocrTapEdit: 'ចុចលើលេខណាមួយដើម្បីកែប្រែ ប្រសិនបើ OCR អានខុស',
+        ocrRetake: 'ថតម្តងទៀត', ocrSave: 'បញ្ជាក់ និង រក្សាទុក'
+      },
+      en: {
+        appTitle: 'E-Health · Interactive UI Blueprint (Our Theme)',
+        tabWeb: '1. Doctor Web (Glooko)',
+        tabMobile: '2. Mobile Home & Links (Health2Sync)',
+        tabOcr: '3. OCR Scan Flow (Blood Snap)',
+        webIntro: 'Clean white/grey doctor table + period KPI cards and soft shaded green normal-range chart band',
+        popTitle: 'My Patients (Sorted by Who Needs Attention)',
+        needAttn: 'Need attention: 2',
+        colPatient: 'Patient', colLatest: 'Latest', colAvg7: '7-day avg', colFlags: 'Flags',
+        p1Name: 'Meas Sophea', p1Sub: '64 yrs · Hypertension',
+        p2Name: 'Chea Vuthy', p2Sub: '58 yrs · Diabetes',
+        p3Name: 'Sok Dara', p3Sub: '61 yrs · Hypertension',
+        flagHigh: '▲ High · 5 out of range', flagMissed: '⏱ 2 missed days', flagOk: '✓ Normal',
+        repTitle: 'Report: Meas Sophea',
+        repSub: 'Normal range (shaded green band): 90–129 / 60–84 mmHg',
+        kpiBp: 'Blood pressure · Average', kpiGlu: 'Blood sugar · Average',
+        kpiDays: 'Recorded 27 of 30 days', kpiOor: '27 out-of-range readings',
+        normalBand: 'Normal range',
+        mobIntro: 'Elderly-friendly Home (large type, centered + Record button) + Partners & 6-digit invite code screen',
+        mGreet: 'Good morning, Sok Dara', mRem: '🔔 Morning reminder: 07:30',
+        mDoneToday: '✓ Recorded today', mLatestSub: 'Pulse 70 bpm · Blood sugar 104 mg/dL',
+        mTrend: '7-day trend', mRecNow: '＋ Record now (Photo or Type)',
+        navHome: 'Home', navHist: 'History', navRep: 'Reports', navSet: 'Settings',
+        pLinkTitle: 'Care Team & Family', pInvHead: 'Invite Doctor or Family',
+        pInvDesc: 'Share this 6-digit code (expires in 24 hours)', pNewCode: 'New code', pCopy: 'Copy code',
+        pLinkedList: 'Linked Accounts (3)', roleDoc: 'Doctor', roleFam: 'Family (View only)',
+        active: 'Active', pending: 'Pending',
+        ocrIntro: 'Camera viewfinder with white LCD corner-bracket frame + slide-up editable validation bottom sheet',
+        ocrGuide: 'Align your BP monitor or glucose meter screen inside the white frame',
+        modeBp: 'Blood Pressure (BP)', modeGlu: 'Blood Sugar (Glucose)',
+        ocrFrozen: 'Captured LCD preview (compare values)',
+        ocrVerify: 'Verify Readings Before Saving', ocrToggleWarn: 'Test low-confidence',
+        ocrFallbackMsg: '⚠️ Pulse reading has low confidence — please verify or edit manually before saving.',
+        ocrTapEdit: 'Tap any number to edit if OCR misread a digit',
+        ocrRetake: 'Retake', ocrSave: 'Confirm & Save'
+      }
+    };
+
+    function showTab(id, btn) {
+      document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+      document.getElementById('sec-' + id).classList.add('active');
+      document.querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+
+    function setLang(lang) {
+      document.documentElement.lang = lang;
+      document.getElementById('btn-km').classList.toggle('active', lang === 'km');
+      document.getElementById('btn-en').classList.toggle('active', lang === 'en');
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const k = el.getAttribute('data-i18n');
+        if (copy[lang][k]) el.textContent = copy[lang][k];
+      });
+    }
+
+    function setRange(btn) {
+      btn.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+
+    function regenCode() {
+      const n = String(Math.floor(100000 + Math.random() * 900000));
+      document.getElementById('invite-code').textContent = n.slice(0,3) + ' ' + n.slice(3);
+    }
+
+    function copyCode() {
+      const el = document.getElementById('copy-btn');
+      const prev = el.textContent;
+      el.textContent = document.documentElement.lang === 'km' ? '✓ បានចម្លង!' : '✓ Copied!';
+      setTimeout(() => { el.textContent = prev; }, 1200);
+    }
+
+    function setOcrMode(mode, btn) {
+      btn.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('cam-mode-pill').textContent = mode === 'bp' ? '● BP' : '● Glucose';
+      document.getElementById('cam-hint-pill').textContent = mode === 'bp' ? 'e.g. 128 / 82' : 'e.g. 112 mg/dL';
+    }
+
+    function toggleFallback() {
+      const box = document.getElementById('fallback-box');
+      const pul = document.getElementById('pul-box');
+      const show = box.style.display === 'none';
+      box.style.display = show ? 'block' : 'none';
+      pul.classList.toggle('warn', show);
+    }
+  </script>
+</body>
+</html>
