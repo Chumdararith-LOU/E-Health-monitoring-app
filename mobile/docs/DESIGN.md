@@ -15,7 +15,7 @@ Companion web notes: [`web/docs/DESIGN.md`](../../web/docs/DESIGN.md). Team sign
 ## 1. Information architecture
 
 ```
-Tabs (role-based):  Home · Record · History · Reports · Settings
+Tabs (role-based):  Home · History · Record · Reports · Settings
 Push screens:       Reading form · OCR · Reading detail · Links · Patient detail
 ```
 

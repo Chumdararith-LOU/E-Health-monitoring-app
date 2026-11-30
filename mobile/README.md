@@ -2,6 +2,8 @@
 
 The E-Health mobile app in Flutter, ported from the team's React Native design prototype (`ehealth-app`) with the same look, screens and behaviour. **Khmer is the default**, English the second language.
 
+Design decisions (HCI / UX) and the Design-week review checklist live in [`docs/DESIGN.md`](docs/DESIGN.md) and [`../docs/design-review.md`](../docs/design-review.md).
+
 - No server needed. Demo data is generated on first start and **saved on the phone**, so it survives restarts. Settings → *Reset demo data* brings it back.
 - Four roles: **patient, caretaker, family member, doctor** (admin is web-only).
 - Packages: `shared_preferences` (save data), `image_picker` (camera), `share_plus` (share the invite code). The first two are from the Flutter team.

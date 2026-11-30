@@ -19,8 +19,8 @@ import '../l10n/strings.dart';
 
 const _storageKey = 'ehealth-demo-v1';
 
-/// Bottom tabs. Their order and icons never change; roles only hide tabs.
-enum AppTab { home, record, history, reports, settings }
+/// Bottom tabs. Enum declaration order is the bar order; roles only hide tabs.
+enum AppTab { home, history, record, reports, settings }
 
 final _rand = math.Random();
 
