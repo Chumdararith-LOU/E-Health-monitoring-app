@@ -34,7 +34,8 @@
   --danger: #b3261e;  --danger-soft: #fce9e7;
   --series-1: #257de0;
   --series-2: #f47230;
-  --band: #e7ecf0;
+  --band: #e6f6ec;
+  --band-stroke: #4ade80;
   --grid: #e3e7eb;
   --axis: #5b6470;
 
@@ -139,9 +140,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* ---------- KPI tiles ---------- */
 .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s4); }
+.kpis-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s4); }
 .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: var(--s4) var(--s5); display: flex; flex-direction: column; gap: var(--s1); box-shadow: var(--shadow); }
 .kpi .kpi-label { color: var(--text-muted); font-size: 0.875rem; font-weight: 500; display: flex; align-items: center; gap: var(--s2); }
 .kpi .kpi-value { font-size: 2rem; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.kpi .kpi-sub { color: var(--text-muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
 .kpi.alert { background: var(--high-soft); border-color: #f2c3be; }
 .kpi.alert .kpi-value { color: var(--high); }
 
@@ -245,7 +248,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .legend { display: flex; flex-wrap: wrap; gap: var(--s4); font-size: 0.8125rem; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .swatch { width: 1rem; height: 4px; border-radius: 2px; display: inline-block; }
-.swatch-band { width: 1rem; height: 0.75rem; border-radius: 2px; background: var(--band); border: 1px solid var(--border-strong); }
+.swatch-band { width: 1rem; height: 0.75rem; border-radius: 2px; background: var(--band); border: 1px solid var(--band-stroke); }
 .tooltip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-lg); padding: var(--s2) var(--s3); font-size: 0.875rem; min-width: 10rem; z-index: 5; }
 .tooltip .t-date { font-weight: 600; margin-bottom: 2px; }
 
@@ -290,6 +293,7 @@ dialog.dialog::backdrop { background: rgba(10, 15, 20, 0.5); }
 /* ---------- Responsive: tablet & phone (doctor “mobile view”) ---------- */
 @media (max-width: 1100px) {
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpis-3 { grid-template-columns: 1fr; }
   .grid-3 { grid-template-columns: 1fr; }
 }
 @media (max-width: 900px) {
