@@ -30,7 +30,7 @@ photo -> engine (Tesseract / ML Kit) -> tokens (text, box, confidence)
    python3 bench.py run-tesseract photos --truth truth.csv --out pred_tesseract.csv
    ```
 
-   Try `--prep gray` or `--prep bw` if digits are missed, and `--psm 6` for dense screens. Each variant can be saved under its own name with `--engine tesseract-gray`, so the report compares them.
+   Try `--prep gray` or `--prep bw` if digits are missed, and `--psm 6` for dense screens. To try the seven-segment models from [tessdata_ssd](https://github.com/Shreeshrii/tessdata_ssd), copy `ssd.traineddata` or `7seg.traineddata` into your tessdata folder and add `--lang ssd` or `--lang 7seg`. Each variant can be saved under its own name with `--engine tesseract-gray`, so the report compares them.
 
 3. ML Kit runs on the phone. Make the app write one JSON object per photo (see `ocrbench/engines.py` for the format), copy the file to your computer, then:
 
