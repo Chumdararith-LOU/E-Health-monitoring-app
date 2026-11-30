@@ -47,7 +47,7 @@ class C {
   // Chart series (dataviz reference palette, slots 1 and 2)
   static const series1 = Color(0xFF257DE0);
   static const series2 = Color(0xFFF47230);
-  static const band = Color(0xFFE7ECF0);
+  static const band = Color(0xFFE6F6EC);
   static const grid = Color(0xFFE3E7EB);
   static const axis = Color(0xFF5B6470);
 
