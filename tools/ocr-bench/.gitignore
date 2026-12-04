@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 pred_*.csv
 report*.md
+pred.csv
