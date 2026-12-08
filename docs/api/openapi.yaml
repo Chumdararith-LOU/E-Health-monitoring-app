@@ -42,6 +42,27 @@ paths:
     $ref: './accounts.yaml#/passwordReset'
   /auth/password/change:
     $ref: './accounts.yaml#/passwordChange'
+  # planned (not implemented yet)
+  /admin/users:
+    $ref: './accounts.yaml#/adminUsers'
+  /admin/users/{userId}:
+    $ref: './accounts.yaml#/adminUserById'
+  /admin/links:
+    $ref: './accounts.yaml#/adminLinks'
+  /patients/{patientId}/invite-codes:
+    $ref: './accounts.yaml#/inviteCodes'
+  /invite-codes/redeem:
+    $ref: './accounts.yaml#/redeemInviteCode'
+  /patients/{patientId}/links:
+    $ref: './accounts.yaml#/patientLinks'
+  /links/{linkId}:
+    $ref: './accounts.yaml#/linkById'
+  /me/patients:
+    $ref: './accounts.yaml#/myPatients'
+  /doctor/patients:
+    $ref: './accounts.yaml#/doctorPatients'
+  /patients/{patientId}/notes:
+    $ref: './accounts.yaml#/patientNotes'
 
   # readings – Seyla
   /patients/{patientId}/readings:

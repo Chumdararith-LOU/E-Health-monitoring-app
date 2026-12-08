@@ -1,4 +1,4 @@
-# Accounts module (US-01, US-02): register, sign in, current user.
+# Accounts module: auth (implemented, US-01) and users, links, dashboard, notes (planned, US-02, US-03, US-12, US-19).
 register:
   post:
     tags: [accounts]
@@ -267,6 +267,464 @@ passwordChange:
       '429':
         $ref: '#/responses/TooManyRequests'
 
+# ---- PLANNED: described here first, not implemented yet. `pnpm api:mock` serves the examples. ----
+
+# US-02: admin users and roles
+adminUsers:
+  get:
+    tags: [accounts]
+    operationId: listUsers
+    summary: '[Planned] List all users (US-02)'
+    description: Admin only. `requireRole('admin')`.
+    parameters:
+      - name: role
+        in: query
+        required: false
+        schema:
+          $ref: './common.yaml#/schemas/Role'
+      - name: q
+        in: query
+        required: false
+        description: Part of a name, phone or email
+        schema: { type: string }
+    responses:
+      '200':
+        description: All matching users
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [users]
+              properties:
+                users:
+                  type: array
+                  items:
+                    $ref: '#/schemas/AdminUser'
+            example:
+              users:
+                - { id: d1, role: doctor, nameEn: Dr. Lim Bunthoeun, nameKm: វេជ្ជ. លឹម ប៊ុនធឿន, email: null, phone: 023 900 100, emailVerified: true, linkCount: 8 }
+      '401':
+        $ref: './common.yaml#/responses/Unauthorized'
+      '403':
+        $ref: './common.yaml#/responses/Forbidden'
+
+adminUserById:
+  patch:
+    tags: [accounts]
+    operationId: changeUserRole
+    summary: '[Planned] Change the role of a user (US-02)'
+    description: |
+      Admin only. An admin cannot change their own role.
+      US-02 says the change applies at the next request. Today the role is read from the login token (valid 7 days),
+      so this also needs a change in the shared `requireAuth` (platform owner).
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/schemas/ChangeRoleInput'
+          example: { role: caretaker }
+    responses:
+      '200':
+        description: The updated user
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/User'
+      '400':
+        $ref: './common.yaml#/responses/BadRequest'
+      '401':
+        $ref: './common.yaml#/responses/Unauthorized'
+      '403':
+        description: Not an admin (`forbidden`), or changing your own role
+        content:
+          application/json:
+            schema:
+              $ref: './common.yaml#/schemas/ApiError'
+            example:
+              error: { code: cannot_change_own_role, messageKey: errors.cannot_change_own_role }
+      '404':
+        $ref: './common.yaml#/responses/NotFound'
+
+# US-03: patient links
+inviteCodes:
+  post:
+    tags: [accounts]
+    operationId: createInviteCode
+    summary: '[Planned] Create a 6-digit invite code (US-03)'
+    description: |
+      Only the patient themself. The code is valid for 24 hours and works once. A new code for the same relation replaces the old one.
+    parameters:
+      - name: patientId
+        in: path
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/schemas/CreateInviteCodeInput'
+          example: { relation: family }
+    responses:
+      '201':
+        description: The code to give to the other person
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/InviteCode'
+            example:
+              code: '246810'
+              relation: family
+              expiresAt: '2026-12-09T01:00:00.000Z'
+      '400':
+        $ref: './common.yaml#/responses/BadRequest'
+      '401':
+        $ref: './common.yaml#/responses/Unauthorized'
+      '403':
+        $ref: './common.yaml#/responses/Forbidden'
+
+redeemInviteCode:
+  post:
+    tags: [accounts]
+    operationId: redeemInviteCode
+    summary: '[Planned] Link to a patient with their code (US-03)'
+    description: |
+      Doctor, caretaker or family. The role of the person redeeming must match the code's relation.
+      The link is active at once, because the patient gave the code. Rate limited, so codes cannot be guessed.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/schemas/RedeemCodeInput'
+          example: { code: '246810' }
+    responses:
+      '201':
+        description: The new active link
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/Link'
+      '400':
+        description: Wrong, expired or used code, or the role does not match
+        content:
+          application/json:
+            schema:
+              $ref: './common.yaml#/schemas/ApiError'
+            example:
+              error: { code: invalid_code, messageKey: errors.invalid_code }
+      '401':
+        $ref: './common.yaml#/responses/Unauthorized'
+      '403':
+        $ref: './common.yaml#/responses/Forbidden'
+      '409':
+        description: Already linked to this patient
+        content:
+          application/json:
+            schema:
+              $ref: './common.yaml#/schemas/ApiError'
+            example:
+              error: { code: already_linked, messageKey: errors.already_linked }
+      '429':
+        $ref: '#/responses/TooManyRequests'
+
+patientLinks:
+  get:
+    tags: [accounts]
+    operationId: listPatientLinks
+    summary: '[Planned] The care team of a patient (US-03)'
+    description: The patient or an admin. Active and pending links; revoked links are not listed.
+    parameters:
+      - name: patientId
+        in: path
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Links
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [links]
+              properties:
+                links:
+                  type: array
+                  items:
+                    $ref: '#/schemas/Link'
+            example:
+              links:
+                - id: link-d1-p1
+                  patient: { id: p1, nameEn: Sok Chantha, nameKm: សុខ ចន្ថា }
+                  user: { id: d1, nameEn: Dr. Lim Bunthoeun, nameKm: វេជ្ជ. លឹម ប៊ុនធឿន }
+                  relation: doctor
+                  status: active
+                  initiatedByPatient: true
+                  createdAt: '2026-12-08T01:00:00.000Z'
+      '401':
+        $ref: './common.yaml#/responses/Unauthorized'
+      '403':
+        $ref: './common.yaml#/responses/Forbidden'
+  post:
+    tags: [accounts]
+    operationId: inviteByPhone
+    summary: '[Planned] Invite someone by phone number (US-03)'
+    description: |
+      Only the patient. Creates a `pending` link. Answers 204 whether or not the number has an account,
+      so it cannot be used to find out who is registered.
+    parameters:
+      - name: patientId
+        in: path
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/schemas/InviteByPhoneInput'
+          example: { phone: '011 765 432', relation: caretaker }
+    responses:
+      '204':
+        description: Done
+      '400':
+        $ref: './common.yaml#/responses/BadRequest'
+      '401':
+        $ref: './common.yaml#/responses/Unauthorized'
+      '403':
+        $ref: './common.yaml#/responses/Forbidden'
+
+linkById:
+  patch:
+    tags: [accounts]
+    operationId: approveLink
+    summary: '[Planned] Approve a pending link, or restore a removed one (US-03)'
+    description: |
+      The side that did not start the link approves it: the patient approves a request, an invited person accepts an invitation.
+      An admin may also restore a removed link (undo on the web).
+    parameters:
+      - name: linkId
+        in: path
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/schemas/UpdateLinkInput'
+          example: { status: active }
+    responses:
+      '200':
+        description: The active link
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/Link'
+            example:
+              id: link-d1-p1
+              patient: { id: p1, nameEn: Sok Chantha, nameKm: សុខ ចន្ថា }
+              user: { id: d1, nameEn: Dr. Lim Bunthoeun, nameKm: វេជ្ជ. លឹម ប៊ុនធឿន }
+              relation: doctor
+              status: active
+              initiatedByPatient: true
+              createdAt: '2026-12-08T01:00:00.000Z'
+      '400':
+        $ref: './common.yaml#/responses/BadRequest'
+      '401':
+        $ref: './common.yaml#/responses/Unauthorized'
+      '403':
+        $ref: './common.yaml#/responses/Forbidden'
+      '404':
+        $ref: './common.yaml#/responses/NotFound'
+  delete:
+    tags: [accounts]
+    operationId: removeLink
+    summary: '[Planned] Remove or decline a link (US-03)'
+    description: |
+      The patient, the linked person, or an admin. The row stays with status `revoked`.
+      Access ends at once, because `canView` only accepts `active` links.
+    parameters:
+      - name: linkId
+        in: path
+        required: true
+        schema: { type: string }
+    responses:
+      '204':
+        description: Removed
+      '401':
+        $ref: './common.yaml#/responses/Unauthorized'
+      '403':
+        $ref: './common.yaml#/responses/Forbidden'
+      '404':
+        $ref: './common.yaml#/responses/NotFound'
+
+adminLinks:
+  get:
+    tags: [accounts]
+    operationId: listAllLinks
+    summary: '[Planned] All care-team links (US-03)'
+    description: Admin only.
+    responses:
+      '200':
+        description: Links
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [links]
+              properties:
+                links:
+                  type: array
+                  items:
+                    $ref: '#/schemas/Link'
+            example:
+              links:
+                - id: link-d1-p1
+                  patient: { id: p1, nameEn: Sok Chantha, nameKm: សុខ ចន្ថា }
+                  user: { id: d1, nameEn: Dr. Lim Bunthoeun, nameKm: វេជ្ជ. លឹម ប៊ុនធឿន }
+                  relation: doctor
+                  status: active
+                  initiatedByPatient: true
+                  createdAt: '2026-12-08T01:00:00.000Z'
+      '401':
+        $ref: './common.yaml#/responses/Unauthorized'
+      '403':
+        $ref: './common.yaml#/responses/Forbidden'
+
+myPatients:
+  get:
+    tags: [accounts]
+    operationId: listMyPatients
+    summary: '[Planned] Patients linked to the signed-in user (US-03)'
+    description: Doctor, caretaker or family. Only active links.
+    responses:
+      '200':
+        description: Linked patients
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [patients]
+              properties:
+                patients:
+                  type: array
+                  items:
+                    $ref: '#/schemas/Patient'
+            example:
+              patients:
+                - { id: p1, nameEn: Sok Chantha, nameKm: សុខ ចន្ថា, age: 64, conditionsEn: 'High blood pressure, type 2 diabetes', conditionsKm: លើសសម្ពាធឈាម }
+      '401':
+        $ref: './common.yaml#/responses/Unauthorized'
+      '403':
+        $ref: './common.yaml#/responses/Forbidden'
+
+# US-12: doctor dashboard
+doctorPatients:
+  get:
+    tags: [accounts]
+    operationId: getDoctorDashboard
+    summary: '[Planned] One row per linked patient, the ones needing attention first (US-12)'
+    description: |
+      Doctor only. Days are Asia/Phnom_Penh calendar days.
+      A patient needs attention when the latest reading is out of range, or 3 or more readings are out of range in 7 days,
+      or 2 or more days were missed in 7 days.
+    responses:
+      '200':
+        description: Dashboard rows
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [patients]
+              properties:
+                patients:
+                  type: array
+                  items:
+                    $ref: '#/schemas/DashboardRow'
+            example:
+              patients:
+                - patient: { id: p4, nameEn: Meas Sophea, nameKm: មាស សុភា, age: 81, conditionsEn: High blood pressure, conditionsKm: លើសសម្ពាធឈាម }
+                  latest: { measuredAt: '2026-12-08T00:15:00.000Z', values: { systolic: 152, diastolic: 92, pulse: 78 } }
+                  avg7: { systolic: 148, diastolic: 90 }
+                  recordedToday: true
+                  outOfRange7: 5
+                  missedDays7: 0
+                  needsAttention: true
+      '401':
+        $ref: './common.yaml#/responses/Unauthorized'
+      '403':
+        $ref: './common.yaml#/responses/Forbidden'
+
+# US-19 (stretch): doctor notes
+patientNotes:
+  get:
+    tags: [accounts]
+    operationId: listNotes
+    summary: '[Planned] Notes on a patient, newest first (US-19)'
+    description: The patient, and linked doctors and caretakers.
+    parameters:
+      - name: patientId
+        in: path
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Notes
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [notes]
+              properties:
+                notes:
+                  type: array
+                  items:
+                    $ref: '#/schemas/Note'
+            example:
+              notes:
+                - { id: note-p1-1, patientId: p1, authorId: d1, authorName: Dr. Lim Bunthoeun, text: Keep taking medicine before breakfast., createdAt: '2026-12-08T01:00:00.000Z' }
+      '401':
+        $ref: './common.yaml#/responses/Unauthorized'
+      '403':
+        $ref: './common.yaml#/responses/Forbidden'
+  post:
+    tags: [accounts]
+    operationId: addNote
+    summary: '[Planned] Add a note to a patient (US-19)'
+    description: Linked doctors only.
+    parameters:
+      - name: patientId
+        in: path
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/schemas/CreateNoteInput'
+          example: { text: Please schedule a follow-up visit. }
+    responses:
+      '201':
+        description: The new note
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/Note'
+      '400':
+        $ref: './common.yaml#/responses/BadRequest'
+      '401':
+        $ref: './common.yaml#/responses/Unauthorized'
+      '403':
+        $ref: './common.yaml#/responses/Forbidden'
+
 responses:
   TooManyRequests:
     description: Too many requests from this IP, try again in a minute
@@ -323,3 +781,118 @@ schemas:
         description: JWT, send as `Authorization Bearer`
       user:
         $ref: '#/schemas/User'
+  AdminUser:
+    allOf:
+      - $ref: '#/schemas/User'
+      - type: object
+        required: [linkCount]
+        properties:
+          linkCount: { type: integer, description: Active links }
+  ChangeRoleInput:
+    type: object
+    required: [role]
+    properties:
+      role:
+        $ref: './common.yaml#/schemas/Role'
+  Relation:
+    type: string
+    enum: [doctor, caretaker, family]
+  CreateInviteCodeInput:
+    type: object
+    required: [relation]
+    properties:
+      relation:
+        $ref: '#/schemas/Relation'
+  InviteCode:
+    type: object
+    required: [code, relation, expiresAt]
+    properties:
+      code: { type: string, pattern: '^[0-9]{6}$' }
+      relation:
+        $ref: '#/schemas/Relation'
+      expiresAt: { type: string, format: date-time }
+  RedeemCodeInput:
+    type: object
+    required: [code]
+    properties:
+      code: { type: string, pattern: '^[0-9]{6}$' }
+  InviteByPhoneInput:
+    type: object
+    required: [phone, relation]
+    properties:
+      phone: { type: string }
+      relation:
+        $ref: '#/schemas/Relation'
+  UpdateLinkInput:
+    type: object
+    required: [status]
+    properties:
+      status: { type: string, enum: [active] }
+  Person:
+    type: object
+    required: [id, nameEn, nameKm]
+    properties:
+      id: { type: string }
+      nameEn: { type: string }
+      nameKm: { type: string }
+  Link:
+    type: object
+    required: [id, patient, user, relation, status, initiatedByPatient, createdAt]
+    properties:
+      id: { type: string }
+      patient:
+        $ref: '#/schemas/Person'
+      user:
+        $ref: '#/schemas/Person'
+      relation:
+        $ref: '#/schemas/Relation'
+      status: { type: string, enum: [active, pending, revoked] }
+      initiatedByPatient: { type: boolean }
+      createdAt: { type: string, format: date-time }
+  Patient:
+    type: object
+    required: [id, nameEn, nameKm, age, conditionsEn, conditionsKm]
+    properties:
+      id: { type: string }
+      nameEn: { type: string }
+      nameKm: { type: string }
+      age: { type: [integer, 'null'] }
+      conditionsEn: { type: [string, 'null'] }
+      conditionsKm: { type: [string, 'null'] }
+  DashboardRow:
+    type: object
+    required: [patient, latest, avg7, recordedToday, outOfRange7, missedDays7, needsAttention]
+    properties:
+      patient:
+        $ref: '#/schemas/Patient'
+      latest:
+        type: [object, 'null']
+        required: [measuredAt, values]
+        properties:
+          measuredAt: { type: string, format: date-time }
+          values:
+            type: object
+            additionalProperties: { type: number }
+      avg7:
+        type: object
+        description: 7-day average per field; empty when there are no readings
+        additionalProperties: { type: number }
+      recordedToday: { type: boolean }
+      outOfRange7: { type: integer }
+      missedDays7: { type: integer }
+      needsAttention: { type: boolean }
+  CreateNoteInput:
+    type: object
+    required: [text]
+    properties:
+      text: { type: string, minLength: 1, maxLength: 2000 }
+  Note:
+    type: object
+    required: [id, patientId, authorId, authorName, text, createdAt]
+    properties:
+      id: { type: string }
+      patientId: { type: string }
+      authorId: { type: string }
+      authorName: { type: string }
+      text: { type: string }
+      createdAt: { type: string, format: date-time }
