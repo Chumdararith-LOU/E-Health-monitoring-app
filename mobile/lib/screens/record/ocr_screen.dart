@@ -1,14 +1,17 @@
-// OCR flow (US-07, US-08, US-09), simulated. No text recognition runs yet:
+// OCR flow (US-07, US-08, US-09). Owner: Phak.
+//  - glucose meter photos (US-08): read on the phone with ML Kit (ocr/mlkit_reader.dart),
+//    parsed by ocr/glucose_parser.dart; unreadable or unsafe → typing with the photo (US-09)
+//  - BP monitor photos (US-07, Sprint 2): still simulated, numbers near the last reading
 //  - demo "clear" photos return the numbers printed on them (132/84, 72; 118 mg/dL)
 //  - the demo "blurry" photo fails → typing, with the photo still visible
-//  - real camera photos return plausible numbers near the patient's last reading
 // The hand-over to the reading form is the contract in the plan:
-//   ReadingFormScreen(prefill: Prefill(systolic, diastolic, pulse, glucose, photoUri))
-// Plug real OCR (ML Kit / Tesseract) into _simulate(); the rest stays the same.
+//   ReadingFormScreen(prefill: Prefill(systolic, diastolic, pulse, glucose, photoUri, lowConfidence))
+// Glucose is always handed over in mg/dL; an mmol/L reading is converted and marked "please check".
 
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -16,6 +19,9 @@ import '../../data/types.dart';
 import '../../state/app_state.dart';
 import '../../widgets/widgets.dart';
 import '../shell.dart';
+import 'ocr/glucose_parser.dart';
+import 'ocr/mlkit_reader.dart';
+import 'ocr/token_dump.dart';
 import 'reading_form_screen.dart';
 
 enum OcrDevice { bp, glucose }
@@ -36,10 +42,85 @@ class _OcrScreenState extends State<OcrScreen> {
   bool _denied = false;
   Timer? _timer;
 
+  /// Created on first real photo, so demo photos and widget tests never start ML Kit.
+  MlkitReader? _reader;
+  MlkitReader get _ml => _reader ??= MlkitReader();
+
+  /// OCR spike (#70), debug builds only.
+  bool _benchRunning = false;
+  int? _benchCount;
+
   @override
   void dispose() {
     _timer?.cancel();
+    _reader?.close();
     super.dispose();
+  }
+
+  void _goToForm(Prefill prefill) {
+    final patient = AppScope.read(context).patient;
+    Navigator.of(context).pushReplacement(MaterialPageRoute(
+      builder: (_) => ReadingFormScreen(
+        method: EntryMethod.ocr,
+        prefill: prefill,
+        patientId: patient?.id,
+      ),
+    ));
+  }
+
+  /// US-08: read a real glucose meter photo.
+  Future<void> _readGlucose(String path) async {
+    setState(() {
+      _photo = path;
+      _phase = _Phase.reading;
+    });
+    GlucoseResult result;
+    try {
+      final tokens = await _ml.read(path);
+      result = parseGlucose(tokens);
+      if (kDebugMode) {
+        debugPrint('OCR glucose $result from $tokens');
+        await TokenDump.add(path.split(RegExp(r'[/\\]')).last, tokens);
+      }
+    } catch (e) {
+      if (kDebugMode) debugPrint('OCR glucose failed: $e');
+      result = const GlucoseResult(fallback: true, reason: 'ocr error');
+    }
+    if (!mounted) return;
+    final mgdl = result.mgdl;
+    if (result.fallback || mgdl == null) {
+      setState(() => _phase = _Phase.failed); // US-09
+      return;
+    }
+    _goToForm(Prefill(glucose: mgdl, lowConfidence: result.lowConfidenceFields).withPhoto(path));
+  }
+
+  /// OCR spike (#70): read many glucose photos and share the ML Kit tokens
+  /// for `bench.py from-tokens`. Pick the photos from the gallery; their file
+  /// names must match the `photo` column of truth.csv (glu_01.jpg …).
+  Future<void> _runBench() async {
+    final files = await ImagePicker().pickMultiImage();
+    if (files.isEmpty || !mounted) return;
+    setState(() {
+      _benchRunning = true;
+      _benchCount = null;
+    });
+    await TokenDump.clear();
+    for (final f in files) {
+      try {
+        await TokenDump.add(f.name, await _ml.read(f.path));
+      } catch (e) {
+        debugPrint('OCR bench: ${f.name} failed: $e');
+        await TokenDump.add(f.name, const []);
+      }
+    }
+    final n = await TokenDump.count();
+    if (!mounted) return;
+    setState(() {
+      _benchRunning = false;
+      _benchCount = n;
+    });
+    await TokenDump.share();
   }
 
   void _simulate(String uri) {
@@ -74,22 +155,27 @@ class _OcrScreenState extends State<OcrScreen> {
               )
             : Prefill(glucose: j(last?.glucose, 110, 20));
       }
-      Navigator.of(context).pushReplacement(MaterialPageRoute(
-        builder: (_) => ReadingFormScreen(
-          method: EntryMethod.ocr,
-          prefill: prefill.withPhoto(uri),
-          patientId: patient?.id,
-        ),
-      ));
+      _goToForm(prefill.withPhoto(uri));
     });
   }
 
   Future<void> _openCamera() async {
+    XFile? file;
     try {
-      final file = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 60);
-      if (file != null) _simulate(file.path);
+      // Glucose: higher quality, so the thin LCD segments survive JPEG compression.
+      file = await ImagePicker().pickImage(
+        source: ImageSource.camera,
+        imageQuality: widget.device == OcrDevice.glucose ? 90 : 60,
+      );
     } catch (_) {
       setState(() => _denied = true);
+      return;
+    }
+    if (file == null || !mounted) return;
+    if (widget.device == OcrDevice.glucose) {
+      await _readGlucose(file.path);
+    } else {
+      _simulate(file.path); // US-07 real OCR comes in Sprint 2 (T87)
     }
   }
 
@@ -194,6 +280,22 @@ class _OcrScreenState extends State<OcrScreen> {
                 onPressed: () => _simulate('demo:bp-blurry'),
               ),
           ]),
+          if (kDebugMode && widget.device == OcrDevice.glucose)
+            AppCard(children: [
+              AppText(t('ocrBenchTitle'), variant: TextVariant.label, weight: W.semibold, color: C.textMuted),
+              AppText(t('ocrBenchNote'), variant: TextVariant.caption, color: C.textMuted),
+              if (_benchRunning)
+                AppText(t('reading'), variant: TextVariant.caption)
+              else if (_benchCount != null)
+                AppText(t('ocrBenchDone', {'n': _benchCount!}), variant: TextVariant.caption),
+              AppButton(
+                variant: BtnVariant.secondary,
+                compact: true,
+                icon: Mdi.imageOutline,
+                label: t('ocrBenchPick'),
+                onPressed: _benchRunning ? null : _runBench,
+              ),
+            ]),
         ],
       ),
     );
