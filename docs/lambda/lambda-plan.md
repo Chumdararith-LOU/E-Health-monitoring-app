@@ -11,7 +11,7 @@
 
 ## 1. Our app and where Lambda fits
 
-Our E-Health Monitoring App lets patients record their blood pressure and blood glucose every morning, either by typing the numbers or by taking a photo of the device screen. Doctors, caretakers, and family members follow those readings through reports in Khmer and English. Background jobs like checking uploaded device photos, recording photo details, and cleaning up deleted photos fit Lambda well because they can run automatically after an upload or delete without making the user wait on our EC2 server.
+We are building an E-Health Monitoring App where patients log their blood pressure and blood sugar every morning by typing or taking a photo of their meter screen. Doctors and family members check those readings in Khmer and English reports. Checking uploaded photos, saving photo info, and cleaning up deleted photos work better in Lambda because they can run in the background without making the user wait.
 
 ## 2. Event inventory
 
@@ -35,8 +35,8 @@ Our E-Health Monitoring App lets patients record their blood pressure and blood 
 | What it writes, and where | Copies the file to `photos/` or `rejected/` inside `team4-photos-<Account ID>`, deletes it from `incoming/`, and writes one log line to `/aws/lambda/team4-check-photo` |
 | Runtime | Python 3.12 |
 | Execution role | `LabRole` |
-| Memory and timeout | `128 MB`, `10 seconds` (a head check, copy, and delete in S3 finish in under 1 second, and 10 seconds leaves enough room for a cold start) |
-| What it writes to CloudWatch Logs | `accepted incoming/bp-01.jpg (52310 bytes) -> photos/bp-01.jpg` (or `rejected incoming/notes.pdf (12000 bytes, invalid type) -> rejected/notes.pdf`) |
+| Memory and timeout | `128 MB`, `10 seconds` (when I tested it in AWS, each run used 92 MB and took about 6 to 7 seconds, so 128 MB and 10 seconds worked fine) |
+| What it writes to CloudWatch Logs | `accepted incoming/bp-01.png (45965 bytes) -> photos/bp-01.png` or `rejected incoming/notes.pdf (14 bytes, invalid type) -> rejected/notes.pdf` |
 | What happens if it fails | Lambda retries a failed S3-triggered run automatically, and the file stays in `incoming/` until a run succeeds |
 
 ### Loop check
@@ -61,7 +61,7 @@ Our E-Health Monitoring App lets patients record their blood pressure and blood 
 
 ## 6. Evidence (if you built a prototype today)
 
-We tested `team4-check-photo` in the AWS Learner Lab (`Project = team4` tag). Screenshots of the S3 trigger and CloudWatch Logs are added below.
+I built and tested `team4-check-photo` in the AWS Learner Lab with the `Project = team4` tag. I uploaded `bp-01.png` and `notes.pdf` into `incoming/`, checked that they moved into `photos/` and `rejected/`, and captured both screenshots below before tearing down the bucket and function.
 
 ![The function's overview showing its S3 trigger](images/02-trigger.png)
 
@@ -79,13 +79,13 @@ We tested `team4-check-photo` in the AWS Learner Lab (`Project = team4` tag). Sc
 ## 8. Questions
 
 1. **Why is the work of your first function better done by a Lambda function than by the code on your EC2 web server?**
-   When a patient uploads a device photo, they do not need to wait on the API while we check the file and sort it into folders. Running `team4-check-photo` in Lambda keeps our EC2 API focused on fast requests and means we only pay when photos actually arrive.
+   When a patient uploads a meter photo, they should not have to wait while our server checks the file and moves it between S3 folders. I put `team4-check-photo` in Lambda so our EC2 server only handles app requests and we do not pay when nobody is uploading photos.
 
 2. **Choose one event from your table that would not suit Lambda, or that you marked Later. Why not, or what is missing?**
-   We marked `team4-send-reminder` as Later because it needs an EventBridge daily schedule and a live notification service, which we have not set up yet. Also, live user screens like loading a patient's 90-day report chart would not fit an event-driven S3 Lambda because the doctor is waiting on the page for an instant answer from our EC2 API.
+   I marked `team4-send-reminder` as Later because it needs a daily EventBridge schedule and a way to send phone notifications, which we have not built yet. Loading a doctor's 90-day chart page also does not fit an S3 Lambda because the doctor is waiting on screen for an instant reply from our EC2 API.
 
 3. **Fifty users upload a file in the same minute. What does Lambda do, and what would your EC2 web server have to do to handle the same work itself?**
-   Lambda automatically starts many copies of `team4-check-photo` in parallel so all 50 uploads get checked right away without slowing down the rest of the app. If our EC2 web server did all that file checking and copying itself, 50 uploads in one minute could fill up its memory or CPU and make the doctor portal lag unless we added a job queue and extra servers.
+   Lambda runs multiple copies of `team4-check-photo` at the same time so all 50 uploads get sorted right away. If our EC2 server had to check and copy all 50 files itself, it could run low on CPU or RAM and slow down the web app unless we added a queue and more EC2 instances.
 
 ---
 
