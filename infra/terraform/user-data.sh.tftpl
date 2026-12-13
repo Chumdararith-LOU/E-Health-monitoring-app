@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -y
+apt-get install -y docker.io git
+systemctl enable --now docker
+
+mkdir -p /srv/ehealth-data /opt/ehealth
+git clone --depth 1 --branch "${repo_branch}" "${repo_url}" /opt/ehealth
+
+cd /opt/ehealth
+docker build -t ehealth-app .
+
+docker rm -f ehealth-app >/dev/null 2>&1 || true
+docker run -d \
+  --name ehealth-app \
+  --restart unless-stopped \
+  -p 3000:3000 \
+  -v /srv/ehealth-data:/data \
+  -e NODE_ENV=production \
+  -e PORT=3000 \
+  -e DB_FILE=/data/ehealth.db \
+  -e WEB_DIST_DIR=/app/web/dist \
+  -e SEED_DEMO=true \
+  -e JWT_SECRET="${jwt_secret}" \
+  ehealth-app

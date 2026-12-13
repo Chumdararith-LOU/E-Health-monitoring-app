@@ -1,0 +1,13 @@
+# Copy this file to terraform.tfvars and fill in real secrets before running terraform apply.
+# Never commit terraform.tfvars to Git.
+
+aws_region        = "us-east-1"
+key_name          = "vockey"
+repo_url          = "https://github.com/Chumdararith-LOU/E-Health-monitoring-app.git"
+repo_branch       = "main"
+instance_type     = "t3.micro"
+db_instance_class = "db.t3.micro"
+db_username       = "ehealth_admin"
+db_password       = "CHANGE_ME_STRONG_DB_PASSWORD"
+jwt_secret        = "CHANGE_ME_STRONG_JWT_SECRET"
+ssh_cidr          = ""
