@@ -43,7 +43,7 @@ def cmd_run_tesseract(a):
         if not path.exists():
             print(f"skip {name}: file not found", file=sys.stderr)
             continue
-        tokens = tesseract_tokens(path, psm=a.psm, prep=a.prep)
+        tokens = tesseract_tokens(path, psm=a.psm, prep=a.prep, lang=a.lang)
         rows.append(prediction_row(name, a.engine, t["device"], parse(t["device"], tokens), _raw(tokens)))
     write_predictions(a.out, rows)
     print(f"wrote {a.out} ({len(rows)} photos, engine {a.engine})")
@@ -89,6 +89,7 @@ def main(argv=None):
     s.add_argument("--engine", default="tesseract", help="name shown in the report")
     s.add_argument("--psm", type=int, default=11, help="Tesseract page mode, 11 = sparse text")
     s.add_argument("--prep", choices=["none", "gray", "bw"], default="none", help="pre-processing, needs Pillow")
+    s.add_argument("--lang", default="eng", help="Tesseract model, e.g. ssd or 7seg from tessdata_ssd")
     s.set_defaults(fn=cmd_run_tesseract)
 
     s = sub.add_parser("from-tokens", help="parse a token dump made on the phone (ML Kit)")
