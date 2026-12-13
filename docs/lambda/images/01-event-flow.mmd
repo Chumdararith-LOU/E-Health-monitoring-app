@@ -1,0 +1,34 @@
+---
+title: "Team 4 E-Health Monitoring App · Photo upload and validation"
+config:
+  layout: elk
+---
+flowchart LR
+    patient["Patient (Mobile App)<br>BP/glucose device photo"]
+    incoming["Amazon S3 bucket<br>team4-photos-#60;Account ID#62;<br>incoming/"]
+    check["AWS Lambda · team4-check-photo<br>Python 3.12 · LabRole · 128 MB · 10s<br>Valid .jpg / .jpeg / .png and #60;= 5 MB?"]
+    accepted["Amazon S3 · photos/<br>Delete from incoming/"]
+    rejected["Amazon S3 · rejected/<br>Delete from incoming/"]
+    logs["Amazon CloudWatch Logs<br>/aws/lambda/team4-check-photo"]
+    note["No loop: trigger only watches incoming/,<br>outputs go to photos/ or rejected/."]
+
+    patient -->|"Upload photo (.jpg / .png)"| incoming
+    incoming -->|"S3 Event: ObjectCreated:Put (prefix: incoming/)"| check
+    check -->|"Yes (Accepted)"| accepted
+    check -->|"No (Rejected)"| rejected
+    check -. "accepted / rejected log line" .-> logs
+
+    classDef externalEnv fill:#F0F6FC,stroke:#B7CDDF,color:#142B40
+    classDef cloud fill:#FFFFFF,stroke:#0B5CAB,color:#142B40
+    classDef info fill:#F0F6FC,stroke:#B7CDDF,color:#142B40
+    classDef success fill:#F0F8F2,stroke:#1A7A3A,color:#142B40
+    classDef failure fill:#FCF1F0,stroke:#B3261E,color:#142B40
+    class patient externalEnv
+    class incoming,check cloud
+    class logs,note info
+    class accepted success
+    class rejected failure
+    linkStyle 0,1 stroke:#0B5CAB,color:#0B5CAB
+    linkStyle 2 stroke:#1A7A3A,color:#1A7A3A
+    linkStyle 3 stroke:#B3261E,color:#B3261E
+    linkStyle 4 stroke:#476177,color:#476177
