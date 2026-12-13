@@ -91,9 +91,9 @@ We tested `team4-check-photo` in the AWS Learner Lab (`Project = team4` tag). Sc
 
 ## Before the leader sends
 
-- [ ] Every name follows the naming rules above.
-- [ ] The event inventory has at least four rows from at least two user stories.
-- [ ] Section 3 is complete, including the loop check.
+- [x] Every name follows the naming rules above.
+- [x] The event inventory has at least four rows from at least two user stories.
+- [x] Section 3 is complete, including the loop check.
 - [ ] Every picture shows in the Workspace tab of the course website.
 - [ ] The pull request is merged into `main`.
-- [ ] The Lab 6 resources are deleted, and any prototype function and bucket are either deleted or named by the rules above.
+- [x] The Lab 6 resources are deleted, and any prototype function and bucket are either deleted or named by the rules above.
