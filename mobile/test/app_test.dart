@@ -45,6 +45,30 @@ void main() {
     expect(fromKhmerDigits('១២០/៨០'), '120/80');
   });
 
+  test('Khmer and English have matching {placeholder} tokens in every key', () {
+    final re = RegExp(r'\{[a-zA-Z0-9_]+\}');
+    List<String> tokens(String s) => re.allMatches(s).map((m) => m.group(0)!).toList()..sort();
+    for (final key in km.keys) {
+      expect(tokens(km[key]!), tokens(en[key]!), reason: 'placeholder mismatch for $key');
+    }
+  });
+
+  test('default language is Khmer and language/numeral settings round-trip', () {
+    const defaults = Settings();
+    expect(defaults.lang, Lang.km);
+    expect(defaults.numerals, Numerals.western);
+
+    final switched = defaults.copyWith(lang: Lang.en, numerals: Numerals.khmer);
+    final restored = Settings.fromJson(Map<String, dynamic>.from(switched.toJson()));
+    expect(restored.lang, Lang.en);
+    expect(restored.numerals, Numerals.khmer);
+
+    final kmI18n = I18n(Lang.km, Numerals.khmer);
+    expect(kmI18n.t('last7Days', {'n': 7}), '៧ ថ្ងៃចុងក្រោយ');
+    final enI18n = I18n(Lang.en, Numerals.western);
+    expect(enI18n.t('last7Days', {'n': 7}), 'Last 7 days');
+  });
+
   test('seed random numbers match the JavaScript prototype', () {
     final r = seedRandom(1000);
     final got = [for (var i = 0; i < 5; i++) r().toStringAsFixed(12)];

@@ -41,11 +41,11 @@ Keep this file at the root of the repository (or in `docs/`) and update it every
 
 ## 3. Sprint 1 (weeks 3–5, 2026-12-10 to 2026-12-23)
 
-- [ ] Sprint planning and backlog · 2026-12-10 · LOU CHUMDARARITH
+- [x] Sprint planning and backlog · 2026-12-10 · LOU CHUMDARARITH
 - [ ] Sign-in and roles (US-01, US-02) · 2026-12-11 to 2026-12-23 · PHOLL CHANPHAYUK
 - [ ] Record, edit and list readings (US-04 to US-06) · 2026-12-11 to 2026-12-23 · SARITH SEYLA
 - [ ] OCR spike and glucose meter OCR (US-08) · 2026-12-11 to 2026-12-23 · SOPHEAP SOTHIPHAK
-- [ ] Khmer / English set-up (US-15) · 2026-12-11 to 2026-12-23 · LOU CHUMDARARITH
+- [x] Khmer / English set-up (US-15) · 2026-12-11 to 2026-12-23 · LOU CHUMDARARITH
 - [ ] **Milestone: Sprint 1 review** · 2026-12-23
 
 ## 4. Sprint 2 (weeks 5–8, 2026-12-24 to 2027-01-11)

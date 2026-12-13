@@ -48,6 +48,13 @@ describe('web i18n', () => {
     expect(Object.keys(API_ERRORS.km).sort()).toEqual(Object.keys(API_ERRORS.en).sort());
   });
 
+  it('has matching {placeholder} tokens between Khmer and English', () => {
+    const placeholders = (s: string) => [...s.matchAll(/\{[a-zA-Z0-9_]+\}/g)].map((m) => m[0]).sort();
+    for (const key of Object.keys(km) as (keyof typeof km)[]) {
+      expect(placeholders(km[key]), `placeholders for ${key}`).toEqual(placeholders(en[key]));
+    }
+  });
+
   it('converts Khmer and Western numerals round-trip', () => {
     expect(toKhmerDigits('120/80')).toBe('១២០/៨០');
     expect(fromKhmerDigits('១២០/៨០')).toBe('120/80');
