@@ -138,6 +138,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final liveSummary = _liveReport?.summary;
     final liveSeries = _liveReport?.series;
 
+    final stacked = MediaQuery.textScalerOf(context).scale(16 * st.settings.textScale) > 21 ||
+        MediaQuery.sizeOf(context).width < 360;
     final rows = [
       for (final k in measureOrder)
         (
@@ -279,7 +281,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       AppCard(children: [
         AppText(t('summary'), variant: TextVariant.heading),
         Column(children: [
-          Padding(
+          if (!stacked) Padding(
             padding: const EdgeInsets.symmetric(vertical: Sp.sm),
             child: Gap(children: [th(' ', flex: 16), th(t('min')), th(t('avg')), th(t('max'))]),
           ),
@@ -291,7 +293,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
               excludeSemantics: true,
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: Sp.sm),
-                child: Gap(children: [
+                child: stacked ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AppText('$label · $unit', variant: TextVariant.label, weight: W.semibold),
+                    for (final (name, value) in [('min', stat.min), ('avg', stat.avg), ('max', stat.max)])
+                      Wrap(alignment: WrapAlignment.spaceBetween, children: [
+                        AppText(t(name), variant: TextVariant.caption, color: C.textMuted),
+                        AppText(i18n.n(value, dec), weight: name == 'avg' ? W.bold : W.regular),
+                      ]),
+                  ],
+                ) : Gap(children: [
                   Expanded(
                     flex: 16,
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

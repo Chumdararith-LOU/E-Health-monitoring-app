@@ -1,8 +1,8 @@
 import { HashRouter, Navigate, NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Role } from './data/types';
 import type { StringKey } from './i18n/en';
-import { DashboardPage } from './pages/DashboardPage';
+import { DashboardPage, type PatientListState } from './pages/DashboardPage';
 import { PatientPage } from './pages/PatientPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SignInPage } from './pages/SignInPage';
@@ -13,7 +13,7 @@ import { UsersPage } from './pages/admin/UsersPage';
 import { AppProvider, useApp } from './store/AppStore';
 import { FeedbackProvider, useFeedback } from './ui/Feedback';
 import { Icon, IconName } from './ui/Icon';
-import { Avatar, Button, Empty, Segmented } from './ui/Kit';
+import { Avatar, Empty, Segmented } from './ui/Kit';
 
 interface NavItem {
   to: string;
@@ -58,7 +58,17 @@ function Shell() {
   const { user, i18n, state, setSettings, signOut } = useApp();
   const { confirm } = useFeedback();
   const loc = useLocation();
+  const patientList = useRef<PatientListState | null>(null);
   useEffect(() => {
+    if (loc.pathname === '/patients' && patientList.current?.focusedId) {
+      const link = document.getElementById(patientList.current.focusedId);
+      patientList.current.focusedId = null;
+      if (link) {
+        window.scrollTo(0, patientList.current.scroll);
+        link.focus({ preventScroll: true });
+        return;
+      }
+    }
     // Move focus to the page heading on navigation so screen readers announce the new page.
     const h = document.getElementById('page-title');
     h?.setAttribute('tabindex', '-1');
@@ -73,78 +83,51 @@ function Shell() {
     if (await confirm({ title: i18n.t('signOutConfirm'), confirmLabel: i18n.t('signOut'), icon: 'logout' })) signOut();
   };
 
+  const navigation = items.map((item) => (
+    <NavLink key={item.to} to={item.to}>
+      <Icon name={item.icon} size={21} />
+      {i18n.t(item.label)}
+    </NavLink>
+  ));
+
   return (
-    <div className="shell">
-      <a className="skip-link" href="#main">
-        {i18n.t('skipToContent')}
-      </a>
-      <aside className="sidebar">
-        <NavLink to={homeFor(user.role)} className="brand">
-          <Brand />
-        </NavLink>
-        <nav className="nav" aria-label={i18n.t('mainNav')}>
-          {items.map((it) => (
-            <NavLink key={it.to} to={it.to}>
-              <Icon name={it.icon} size={22} />
-              {i18n.t(it.label)}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="sidebar-foot">
+    <div className={`shell shell-${user.role}`}>
+      <a className="skip-link" href="#main" onClick={(event) => {
+        event.preventDefault();
+        document.getElementById('main')?.focus();
+      }}>{i18n.t('skipToContent')}</a>
+      <header className="topbar">
+        <NavLink to={homeFor(user.role)} className="brand"><Brand /></NavLink>
+        {user.role === 'doctor' && <nav className="nav" aria-label={i18n.t('mainNav')}>{navigation}</nav>}
+        <div className="right row">
+          <span className="demo-label">{i18n.t('demo')}</span>
           <Segmented
             label={i18n.t('language')}
             value={state.settings.lang}
             onChange={(lang) => setSettings({ lang })}
             options={[
-              { value: 'km', label: 'ខ្មែរ' },
-              { value: 'en', label: 'English' },
+              { value: 'km', label: i18n.t('khmer') },
+              { value: 'en', label: i18n.t('english') },
             ]}
           />
           <div className="user-chip">
             <Avatar name={i18n.name(user)} />
-            <div className="grow">
-              <div className="strong" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {i18n.name(user)}
-              </div>
-              <div className="small muted">{i18n.role(user.role)}</div>
-            </div>
+            <div><strong>{i18n.name(user)}</strong><div className="small muted">{i18n.role(user.role)}</div></div>
           </div>
-          <Button variant="ghost" icon="logout" onClick={doSignOut} className="btn-block" style={{ justifyContent: 'flex-start' }}>
-            {i18n.t('signOut')}
-          </Button>
+          <button className="icon-btn" aria-label={i18n.t('signOut')} title={i18n.t('signOut')} onClick={doSignOut}>
+            <Icon name="logout" />
+          </button>
         </div>
-      </aside>
-      <div className="main">
-        <header className="topbar">
-          <NavLink to={homeFor(user.role)} className="brand" style={{ padding: 0 }}>
-            <span className="brand-logo" style={{ width: '2rem', height: '2rem' }}>
-              <Icon name="heartPulse" size={20} />
-            </span>
-            <span className="brand-name">{i18n.t('appName')}</span>
-          </NavLink>
-          <span className="right" />
-          <Segmented
-            label={i18n.t('language')}
-            value={state.settings.lang}
-            onChange={(lang) => setSettings({ lang })}
-            options={[
-              { value: 'km', label: 'ខ្មែរ' },
-              { value: 'en', label: 'EN' },
-            ]}
-          />
-        </header>
-        <main id="main" className="content">
-          <Outlet />
-        </main>
-        <nav className="bottom-nav" aria-label={i18n.t('mainNav')}>
-          {items.map((it) => (
-            <NavLink key={it.to} to={it.to}>
-              <Icon name={it.icon} size={24} />
-              {i18n.t(it.label)}
-            </NavLink>
-          ))}
-        </nav>
-      </div>
+      </header>
+      {user.role === 'admin' && (
+        <aside className="sidebar">
+          <nav className="nav" aria-label={i18n.t('mainNav')}>{navigation}</nav>
+        </aside>
+      )}
+      <main id="main" className="content" tabIndex={-1}>
+        <Outlet context={patientList} />
+      </main>
+      <nav className="bottom-nav" aria-label={i18n.t('mainNav')}>{navigation}</nav>
     </div>
   );
 }

@@ -91,7 +91,7 @@ export function LineChart({ series, from, to, height = 240, decimals = 0, onOpen
         {series.length > 1
           ? series.map((s) => (
               <span key={s.key}>
-                <i className="swatch" style={{ background: s.color }} />
+                <i className="swatch" style={{ borderTop: `3px ${s.key === 'dia' ? 'dashed' : 'solid'} ${s.color}` }} />
                 {s.label}
               </span>
             ))
@@ -160,7 +160,7 @@ export function LineChart({ series, from, to, height = 240, decimals = 0, onOpen
               const d = s.points.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
               return (
                 <g key={`l-${s.key}`}>
-                  <path d={d} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+                  <path d={d} fill="none" stroke={s.color} strokeDasharray={s.key === 'dia' ? '6 4' : undefined} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
                   {s.points.length <= 45
                     ? s.points.map((p) => <circle key={p.id} cx={x(p.t)} cy={y(p.v)} r={3.5} fill={s.color} stroke="var(--surface)" strokeWidth={1.5} />)
                     : null}
@@ -184,7 +184,7 @@ export function LineChart({ series, from, to, height = 240, decimals = 0, onOpen
             </div>
             {selPts.map(({ s, p }) => (
               <div key={s.key} className="row">
-                <i className="swatch" style={{ background: s.color }} />
+                <i className="swatch" style={{ borderTop: `3px ${s.key === 'dia' ? 'dashed' : 'solid'} ${s.color}` }} />
                 <span>{s.label}:</span>
                 <strong className="num">{i18n.num(p!.v, decimals)}</strong>
               </div>

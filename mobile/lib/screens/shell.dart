@@ -40,6 +40,12 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
     final scale = AppScope.of(context).settings.textScale;
     return AppBar(
       toolbarHeight: 64,
+      actions: [
+        Padding(
+          padding: const EdgeInsets.only(right: Sp.lg),
+          child: AppText(AppScope.of(context).i18n.t('demo'), variant: TextVariant.caption, color: C.textMuted),
+        ),
+      ],
       backgroundColor: C.surface,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
@@ -111,6 +117,17 @@ class Shell extends StatelessWidget {
           AppTab.settings => const SettingsScreen(),
         };
 
+    final wide = MediaQuery.sizeOf(context).width >= 720;
+    final pages = IndexedStack(
+      index: tabs.indexOf(current),
+      children: [
+        for (final t in tabs)
+          TickerMode(
+            enabled: t == current,
+            child: KeyedSubtree(key: ValueKey('${user.id}-${t.name}'), child: page(t)),
+          ),
+      ],
+    );
     return PopScope(
       // Android back on another tab returns to Home first.
       canPop: current == AppTab.home,
@@ -120,15 +137,27 @@ class Shell extends StatelessWidget {
       child: Scaffold(
         backgroundColor: C.bg,
         appBar: AppHeader(title: title(current)),
-        body: IndexedStack(
-          index: tabs.indexOf(current),
-          children: [
-            for (final t in tabs)
-              TickerMode(
-                  enabled: t == current, child: KeyedSubtree(key: ValueKey('${user.id}-${t.name}'), child: page(t))),
-          ],
-        ),
-        bottomNavigationBar: _TabBar(tabs: tabs, current: current, label: label, onTap: st.setTab),
+        body: Row(children: [
+          if (wide)
+            NavigationRail(
+              selectedIndex: tabs.indexOf(current),
+              onDestinationSelected: (index) => st.setTab(tabs[index]),
+              labelType: NavigationRailLabelType.all,
+              scrollable: true,
+              backgroundColor: C.surface,
+              indicatorColor: C.primarySoft,
+              destinations: [
+                for (final tab in tabs)
+                  NavigationRailDestination(
+                    icon: Icon(_tabIcons[tab]!.$2),
+                    selectedIcon: Icon(_tabIcons[tab]!.$1, color: C.primary),
+                    label: AppText(label(tab), variant: TextVariant.caption),
+                  ),
+              ],
+            ),
+          Expanded(child: pages),
+        ]),
+        bottomNavigationBar: wide ? null : _TabBar(tabs: tabs, current: current, label: label, onTap: st.setTab),
       ),
     );
   }
@@ -181,19 +210,22 @@ class _TabBar extends StatelessWidget {
                             if (!on) HapticFeedback.selectionClick();
                             onTap(t);
                           },
-                          child: Padding(
-                            padding: const EdgeInsets.only(top: 6, bottom: 4),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              border: Border(top: BorderSide(width: 3, color: on ? C.primary : Colors.transparent)),
+                            ),
+                            padding: const EdgeInsets.only(top: 6, bottom: 6),
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Icon(on ? _tabIcons[t]!.$1 : _tabIcons[t]!.$2,
-                                    size: t == AppTab.record ? 30 : 26, color: color),
+                                    size: 24, color: color),
                                 Text(
                                   text,
-                                  maxLines: 1,
+                                  textAlign: TextAlign.center,
+                                  maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  style: appStyle(context, text, size: 12.5, weight: W.medium, color: color)
-                                      .copyWith(fontSize: 12.5, height: 1.4),
+                                  style: appStyle(context, text, size: 12.5, weight: on ? W.semibold : W.medium, color: color),
                                 ),
                               ],
                             ),

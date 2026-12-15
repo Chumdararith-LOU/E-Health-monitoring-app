@@ -15,7 +15,7 @@ export const accountsKm = {
   errNoAccount: 'រកមិនឃើញគណនីដែលមានអ៊ីមែល ឬលេខទូរស័ព្ទនេះទេ។',
   errMobileOnly: 'គណនីនេះប្រើកម្មវិធីទូរស័ព្ទ។ កម្មវិធីវេបសម្រាប់វេជ្ជបណ្ឌិត និងអ្នកគ្រប់គ្រងប៉ុណ្ណោះ។',
   demoAccounts: 'គណនីសាកល្បង',
-  demoHint: 'កម្មវិធីសាកល្បងនេះគ្មានម៉ាស៊ីនមេទេ។ ជ្រើសគណនីមួយដើម្បីចូល។ ពាក្យសម្ងាត់៖ 123456',
+  demoHint: 'ជ្រើសគណនីមួយដើម្បីចូល។ ពាក្យសម្ងាត់៖ 123456',
   signOut: 'ចាកចេញ',
   signOutConfirm: 'ចាកចេញពី អេ-សុខភាព?',
 
@@ -107,7 +107,7 @@ export const accountsEn: Record<keyof typeof accountsKm, string> = {
   errNoAccount: 'We could not find an account with this email or phone number.',
   errMobileOnly: 'This account uses the mobile app. The web app is for doctors and admins.',
   demoAccounts: 'Demo accounts',
-  demoHint: 'No server in this demo. Choose an account to sign in. Password for all: 123456',
+  demoHint: 'Choose an account to sign in. Password for all: 123456',
   signOut: 'Sign out',
   signOutConfirm: 'Sign out of E-Health?',
 

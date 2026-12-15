@@ -42,7 +42,7 @@ class ValueText extends StatelessWidget {
   }
 }
 
-/// Large block used on Home and Reading detail: BP | Pulse, then Glucose.
+/// Each measure keeps its label and unit, including partial readings.
 class ReadingBlock extends StatelessWidget {
   const ReadingBlock(this.r, {super.key});
   final Reading r;
@@ -51,51 +51,38 @@ class ReadingBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     final st = AppScope.of(context);
     final i18n = st.i18n;
-    Widget cap(String s) => AppText(s, variant: TextVariant.caption, color: C.textMuted);
+    Widget measure(String label, String unit, List<Widget> numbers) {
+      return Container(
+        padding: const EdgeInsets.only(top: Sp.sm),
+        decoration: const BoxDecoration(border: Border(top: BorderSide(color: C.divider))),
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: Sp.sm,
+          children: [
+            AppText(label, variant: TextVariant.label, color: C.textMuted),
+            Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+              ...numbers,
+              AppText(' $unit', variant: TextVariant.caption, color: C.textMuted),
+            ]),
+          ],
+        ),
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: gapped([
-        if (r.hasBp || r.pulse != null)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (r.hasBp)
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    cap(i18n.t('bp')),
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 4,
-                      children: [
-                        ValueText(MeasureKey.systolic, r.systolic),
-                        const AppText('/', variant: TextVariant.title, color: C.textMuted),
-                        ValueText(MeasureKey.diastolic, r.diastolic),
-                      ],
-                    ),
-                    cap('mmHg'),
-                  ]),
-                ),
-              if (r.hasBp && r.pulse != null) const SizedBox(width: Sp.lg),
-              if (r.pulse != null)
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: 80),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    cap(i18n.t('m_pulse')),
-                    ValueText(MeasureKey.pulse, r.pulse),
-                    cap('bpm'),
-                  ]),
-                ),
-            ],
-          ),
-        if (r.glucose != null)
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            cap(i18n.t('m_glucose')),
-            Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              ValueText(MeasureKey.glucose, r.glucose),
-              const SizedBox(width: 6),
-              Padding(padding: const EdgeInsets.only(bottom: 6), child: cap('mg/dL')),
-            ]),
+        if (r.hasBp)
+          measure(i18n.t('bp'), 'mmHg', [
+            ValueText(MeasureKey.systolic, r.systolic, variant: TextVariant.title),
+            const AppText('/', variant: TextVariant.heading, color: C.textMuted),
+            ValueText(MeasureKey.diastolic, r.diastolic, variant: TextVariant.title),
           ]),
+        if (r.pulse != null)
+          measure(i18n.t('m_pulse'), 'bpm', [ValueText(MeasureKey.pulse, r.pulse, variant: TextVariant.title)]),
+        if (r.glucose != null)
+          measure(i18n.t('m_glucose'), 'mg/dL', [ValueText(MeasureKey.glucose, r.glucose, variant: TextVariant.title)]),
         for (final f in st.data.fields)
           if (r.extra[f.id] != null)
             Wrap(spacing: Sp.sm, crossAxisAlignment: WrapCrossAlignment.end, children: [

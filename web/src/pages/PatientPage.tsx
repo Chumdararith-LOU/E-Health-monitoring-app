@@ -348,7 +348,9 @@ export function PatientPage() {
                   </tbody>
                 </table>
               </div>
-              {outOfRangeTotal ? (
+              {!inPeriod.length && !liveFields ? (
+                <span className="muted">{t('noData')}</span>
+              ) : outOfRangeTotal ? (
                 <Badge kind="high" icon="alert">
                   {t('outOfRangeCount', { n: outOfRangeTotal })}
                 </Badge>
@@ -367,12 +369,18 @@ export function PatientPage() {
                     <span className="right" />
                     <StatusBadge level={readingLevel(latest)} />
                   </div>
-                  <div style={{ fontSize: '1.75rem', fontWeight: 600 }} className="num">
-                    <Value k="systolic" v={latest.systolic} />/<Value k="diastolic" v={latest.diastolic} /> <span className="small muted">mmHg</span>
-                  </div>
-                  <div className="num">
-                    {t('m_pulse')} <Value k="pulse" v={latest.pulse} /> · {t('m_glucose')} <Value k="glucose" v={latest.glucose} /> <span className="small muted">mg/dL</span>
-                  </div>
+                  {latest.systolic != null && (
+                    <div className="reading-line">
+                      <span>{t('bp')}</span>
+                      <strong><Value k="systolic" v={latest.systolic} />/<Value k="diastolic" v={latest.diastolic} /> <span className="small muted">mmHg</span></strong>
+                    </div>
+                  )}
+                  {(['pulse', 'glucose'] as const).map((key) => latest[key] != null && (
+                    <div key={key} className="reading-line">
+                      <span>{t(`m_${key}`)}</span>
+                      <strong><Value k={key} v={latest[key]} /> <span className="small muted">{MEASURES[key].unit}</span></strong>
+                    </div>
+                  ))}
                 </button>
               ) : (
                 <p className="muted">{t('noData')}</p>
@@ -382,8 +390,9 @@ export function PatientPage() {
                 <div className="dots" role="list" aria-label={t('nDays', { n: 7 })}>
                   {last7.map((d) => {
                     const on = days.has(dayKey(d));
+                    const status = on ? t('recorded') : dayKey(d) === today ? t('notYet') : t('missed');
                     return (
-                      <span key={d.toISOString()} role="listitem" className={`dot ${on ? 'on' : 'off'}`} title={`${i18n.date(d)}: ${on ? t('recorded') : t('missed')}`} aria-label={`${i18n.date(d)}: ${on ? t('recorded') : t('missed')}`}>
+                      <span key={d.toISOString()} role="listitem" className={`dot ${on ? 'on' : 'off'}`} title={`${i18n.date(d)}: ${status}`} aria-label={`${i18n.date(d)}: ${status}`}>
                         {i18n.weekdayInitials[d.getDay()]}
                       </span>
                     );

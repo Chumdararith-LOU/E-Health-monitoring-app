@@ -2,6 +2,7 @@
 // Covers screens/record/ocr_screen.dart.
 
 const Map<String, String> ocrKm = {
+  'bpDemoWarning': 'លេខសម្ពាធឈាមគឺជាទិន្នន័យសាកល្បង។ សូមវាយលេខដោយខ្លួនឯងសម្រាប់លទ្ធផលពិត។',
   'ocrTitleBp': 'ថតឧបករណ៍វាស់សម្ពាធ',
   'ocrTitleGlu': 'ថតឧបករណ៍វាស់ជាតិស្ករ',
   'ocrHowTo': 'របៀបថតរូបឲ្យច្បាស់',
@@ -26,6 +27,7 @@ const Map<String, String> ocrKm = {
 };
 
 const Map<String, String> ocrEn = {
+  'bpDemoWarning': 'Blood pressure photos return simulated numbers. Type the values to record your own reading.',
   'ocrTitleBp': 'Photo of BP monitor',
   'ocrTitleGlu': 'Photo of glucose meter',
   'ocrHowTo': 'How to take a good photo',

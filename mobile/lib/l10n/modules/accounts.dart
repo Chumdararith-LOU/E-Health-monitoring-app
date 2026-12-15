@@ -14,7 +14,7 @@ const Map<String, String> accountsKm = {
   'errNoAccount': 'រកមិនឃើញគណនីដែលមានលេខទូរស័ព្ទនេះទេ។ សូមពិនិត្យលេខ ហើយសាកម្តងទៀត។',
   'errAdminWeb': 'គណនីអ្នកគ្រប់គ្រងប្រើកម្មវិធីវេប។',
   'demoAccounts': 'គណនីសាកល្បង',
-  'demoAccountsHint': 'កម្មវិធីសាកល្បងនេះគ្មានម៉ាស៊ីនមេទេ។ ចុចលើតួនាទីណាមួយ ដើម្បីចូលជាអ្នកប្រើសាកល្បង។ ពាក្យសម្ងាត់៖ 123456',
+  'demoAccountsHint': 'ចុចលើតួនាទីណាមួយ ដើម្បីចូលជាអ្នកប្រើសាកល្បង។ ពាក្យសម្ងាត់៖ 123456',
   'signOut': 'ចាកចេញ',
   'signOutConfirm': 'ចាកចេញពីទូរស័ព្ទនេះ?',
 
@@ -109,7 +109,7 @@ const Map<String, String> accountsEn = {
   'errNoAccount': 'No account found with this phone number. Check the number and try again.',
   'errAdminWeb': 'Admin accounts use the web app.',
   'demoAccounts': 'Demo accounts',
-  'demoAccountsHint': 'This demo has no server. Tap a role to sign in as a test user. Password for all: 123456',
+  'demoAccountsHint': 'Tap a role to sign in as a test user. Password for all: 123456',
   'signOut': 'Sign out',
   'signOutConfirm': 'Sign out of this phone?',
 

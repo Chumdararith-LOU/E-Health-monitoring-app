@@ -107,7 +107,7 @@ void main() {
     state.setSettings(state.settings.copyWith(lang: Lang.en));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(find.text('Patient'), 300, scrollable: find.byType(Scrollable).first);
+    await tester.scrollUntilVisible(find.text('Patient').hitTestable(), 300, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('Patient'));
     await tester.pumpAndSettle();
     expect(find.text('Not recorded yet today'), findsOneWidget);
@@ -116,5 +116,53 @@ void main() {
     await tester.tap(find.text('Record now'));
     await tester.pumpAndSettle();
     expect(find.text('How do you want to record?'), findsOneWidget);
+  });
+
+  testWidgets('photo review keeps the original caretaker patient and opens glucose first', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final state = AppState(persist: false, enableLiveApi: false);
+    await state.load();
+    state.setSettings(state.settings.copyWith(lang: Lang.en));
+    state.signIn('c1');
+    state.setTab(AppTab.record);
+    final original = state.patient!;
+    final other = state.patients.firstWhere((p) => p.id != original.id);
+    await tester.pumpWidget(EHealthApp(state: state));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(state.i18n.t('methodPhotoGlu')));
+    await tester.pumpAndSettle();
+    state.selectPatient(other.id);
+    await tester.pumpAndSettle();
+    final sample = find.text(state.i18n.t('demoPhotoClear'));
+    await tester.ensureVisible(sample);
+    await tester.pumpAndSettle();
+    await tester.tap(sample);
+    await tester.pump(const Duration(milliseconds: 1500));
+    await tester.pumpAndSettle();
+    expect(find.text(state.i18n.name(original)), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField).first).controller?.text, '118');
+  });
+
+  testWidgets('doctor can filter patients and switch to a tablet layout', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    final state = AppState(persist: false, enableLiveApi: false);
+    await state.load();
+    state.setSettings(state.settings.copyWith(lang: Lang.en));
+    state.signIn('d1');
+    await tester.pumpWidget(EHealthApp(state: state));
+    await tester.pumpAndSettle();
+    expect(find.text('Record'), findsNothing);
+    final filter = find.textContaining('Needs attention (');
+    await tester.tap(filter);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(filter).style?.fontWeight, FontWeight.w600);
+    tester.view.physicalSize = const Size(960, 1100);
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(tester.widget<Text>(filter).style?.fontWeight, FontWeight.w600);
   });
 }

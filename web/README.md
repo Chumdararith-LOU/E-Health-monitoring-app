@@ -58,7 +58,7 @@ Tabs, period and filters are kept in the URL (`?tab=readings&p=90`), so Back, Re
 | File                                         | What                                                                    | Owner         |
 | -------------------------------------------- | ----------------------------------------------------------------------- | ------------- |
 | `src/pages/SignInPage.tsx`                   | Sign in, validation, demo accounts, mobile-only roles redirected        | Phayuk        |
-| `src/pages/DashboardPage.tsx`                | Triage dashboard: KPI tiles, search, filter, sort, sparklines, flags    | Phayuk        |
+| `src/pages/DashboardPage.tsx`                | Triage dashboard: search, filter counts, averages, trends, flags    | Phayuk        |
 | `src/pages/admin/UsersPage.tsx`              | Role change (confirm + undo, not your own role)                         | Phayuk        |
 | `src/pages/admin/LinksPage.tsx`              | Care-team links overview, remove + undo                                 | Phayuk        |
 | `src/pages/admin/FieldsPage.tsx`             | Custom field builder, live preview, archive / restore                   | Seyla         |
@@ -67,7 +67,7 @@ Tabs, period and filters are kept in the URL (`?tab=readings&p=90`), so Back, Re
 | `src/pages/PatientPage.tsx`                  | Period stats, charts, readings table, notes, print-to-PDF               | Rith          |
 | `src/ui/Charts.tsx`                          | SVG line chart (normal band, tooltip, keyboard), sparkline, table view  | Rith          |
 | `src/pages/SettingsPage.tsx`                 | Language, Khmer numerals, text size, reset demo data                    | Rith (shared) |
-| `src/App.tsx`                                | Routes, role-based navigation, sidebar / phone bottom bar               | Rith (shared) |
+| `src/App.tsx`                                | Routes, role-based navigation, header, sidebar, phone tabs               | Rith (shared) |
 | `src/ui/Kit.tsx`, `Feedback.tsx`, `Icon.tsx` | Button, Field, Segmented, Chip, Tabs, Badge; dialog + toast; icons      | Rith (shared) |
 | `src/styles/app.css`                         | Design tokens, every component style, responsive and print layout       | Rith (shared) |
 | `src/i18n/`                                  | Per-module strings in `modules/{shared,accounts,readings,ocr,reports}.ts`, merged by `km.ts` & `en.ts` | Per module (shared: Rith) |

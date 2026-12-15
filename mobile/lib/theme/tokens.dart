@@ -14,7 +14,7 @@ class C {
   static const surface = Color(0xFFFFFFFF);
   static const surfaceAlt = Color(0xFFF8FAFB);
   static const border = Color(0xFFD3DAE0);
-  static const borderStrong = Color(0xFF9AA6B2);
+  static const borderStrong = Color(0xFF748496);
   static const divider = Color(0xFFE6EAEE);
 
   static const text = Color(0xFF141A21);
@@ -46,7 +46,7 @@ class C {
 
   // Chart series (dataviz reference palette, slots 1 and 2)
   static const series1 = Color(0xFF257DE0);
-  static const series2 = Color(0xFFF47230);
+  static const series2 = Color(0xFFB54B0B);
   static const band = Color(0xFFE7ECF0);
   static const grid = Color(0xFFE3E7EB);
   static const axis = Color(0xFF5B6470);
@@ -74,9 +74,9 @@ class Sp {
 /// Corner radii (dp).
 class R {
   R._();
-  static const double sm = 8;
-  static const double md = 12;
-  static const double lg = 16;
+  static const double sm = 4;
+  static const double md = 8;
+  static const double lg = 12;
 }
 
 /// Minimum touch target heights (dp).
@@ -88,10 +88,10 @@ class Touch {
 
 /// Type scale in dp before the user's text-size setting is applied.
 enum TextVariant {
-  display(40), // big reading values
+  display(32), // big reading values
   title(24),
   heading(20),
-  body(18),
+  body(17),
   label(16),
   caption(14);
 

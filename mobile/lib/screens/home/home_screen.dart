@@ -14,19 +14,17 @@ import '../shell.dart';
 import 'patient_detail_screen.dart';
 import 'patient_overview.dart';
 
-class _Greeting extends StatelessWidget {
-  const _Greeting();
+class _AccountName extends StatelessWidget {
+  const _AccountName();
 
   @override
   Widget build(BuildContext context) {
     final st = AppScope.of(context);
     final i18n = st.i18n;
-    final h = DateTime.now().hour;
-    final g = h < 12 ? 'goodMorning' : h < 17 ? 'goodAfternoon' : 'goodEvening';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        AppText('${i18n.t(g)}, ${i18n.name(st.user)}', variant: TextVariant.title),
+        AppText(i18n.name(st.user), variant: TextVariant.title, header: true),
         if (st.user?.role == Role.patient && st.settings.reminderOn)
           Gap(gap: 4, children: [
             const Icon(Mdi.bellRingOutline, size: 18, color: C.textMuted),
@@ -51,7 +49,7 @@ class HomeScreen extends StatelessWidget {
     final user = AppScope.of(context).user;
     if (user == null) return const SizedBox.shrink();
     return switch (user.role) {
-      Role.patient => AppScreen(children: [const _Greeting(), PatientOverview(patientId: user.id)]),
+      Role.patient => AppScreen(children: [const _AccountName(), PatientOverview(patientId: user.id)]),
       Role.doctor => const _DoctorDashboard(),
       _ => const _LinkedPatientsHome(),
     };
@@ -74,7 +72,7 @@ class _LinkedPatientsHome extends StatelessWidget {
     final t = i18n.t;
     final isFamily = st.user?.role == Role.family;
     return AppScreen(children: [
-      const _Greeting(),
+      const _AccountName(),
       if (isFamily) AppBanner(icon: Mdi.eyeOutline, text: t('readOnly')),
       SectionTitle(isFamily ? t('myRelatives') : t('myPatients')),
       if (st.patients.isEmpty)
@@ -100,7 +98,6 @@ class _LinkedPatientsHome extends StatelessWidget {
             onTap: () => push(context, PatientDetailScreen(patientId: p.id)),
             children: [
               Gap(children: [
-                const Icon(Mdi.accountCircle, size: 40, color: C.primary),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     AppText(i18n.name(p), variant: TextVariant.heading),
@@ -123,7 +120,7 @@ class _LinkedPatientsHome extends StatelessWidget {
                 Gap(children: [
                   Expanded(
                     child: AppText(
-                      '${t('latest')}: ${[
+                      '${i18n.dateRelative(latest.takenAt)} · ${i18n.time(latest.takenAt)}\n${[
                         if (latest.systolic != null) '${i18n.n(latest.systolic)}/${i18n.n(latest.diastolic)} mmHg',
                         if (latest.glucose != null) '${i18n.n(latest.glucose)} mg/dL',
                       ].join(' · ')}',
@@ -151,8 +148,15 @@ class _LinkedPatientsHome extends StatelessWidget {
 
 /// FR-12 / US-12: one card per patient with the latest reading, 7-day average
 /// and flags; sorted so patients who need attention come first.
-class _DoctorDashboard extends StatelessWidget {
+class _DoctorDashboard extends StatefulWidget {
   const _DoctorDashboard();
+
+  @override
+  State<_DoctorDashboard> createState() => _DoctorDashboardState();
+}
+
+class _DoctorDashboardState extends State<_DoctorDashboard> {
+  bool _flaggedOnly = false;
 
   @override
   Widget build(BuildContext context) {
@@ -163,30 +167,28 @@ class _DoctorDashboard extends StatelessWidget {
       ..sort((a, b) => b.$2.attentionScore.compareTo(a.$2.attentionScore));
     final attention = rows.where((r) => r.$2.attentionScore > 0).length;
 
-    Widget stat(String label, int value, {CardTone? tone, Color color = C.text}) => Expanded(
-          child: AppCard(tone: tone, children: [
-            AppText(label, variant: TextVariant.caption, color: C.textMuted),
-            AppText(i18n.n(value), variant: TextVariant.display, color: color),
-          ]),
-        );
-
-    String pair(double? s, double? d, double? g) => s != null ? '${i18n.n(s)}/${i18n.n(d)} · ${i18n.n(g)}' : '–';
+    String pair(double? sys, double? dia, double? glucose) {
+      final readings = [
+        if (sys != null) '${i18n.n(sys)}/${i18n.n(dia)} mmHg',
+        if (glucose != null) '${i18n.n(glucose)} mg/dL',
+      ];
+      return readings.isEmpty ? t('noData') : readings.join('\n');
+    }
 
     return AppScreen(children: [
-      const _Greeting(),
-      IntrinsicHeight(
-        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          stat(t('needsAttention'), attention,
-              tone: attention > 0 ? CardTone.high : null, color: attention > 0 ? C.high : C.text),
-          const SizedBox(width: Sp.md),
-          stat(t('allGood'), rows.length - attention),
-        ]),
+      Segmented<bool>(
+        label: t('dashboardTitle'),
+        value: _flaggedOnly,
+        onChanged: (value) => setState(() => _flaggedOnly = value),
+        options: [
+          SegOption(false, '${t('filterAll')} (${i18n.n(rows.length)})'),
+          SegOption(true, '${t('needsAttention')} (${i18n.n(attention)})'),
+        ],
       ),
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        SectionTitle(t('dashboardTitle')),
-        AppText(t('sortedByFlags'), variant: TextVariant.caption, color: C.textMuted),
-      ]),
-      for (final (p, s) in rows)
+      AppText(t('sortedByFlags'), variant: TextVariant.caption, color: C.textMuted),
+      if (_flaggedOnly && attention == 0 && rows.isNotEmpty)
+        EmptyState(icon: Mdi.checkCircleOutline, title: t('noResults')),
+      for (final (p, s) in rows.where((r) => !_flaggedOnly || r.$2.attentionScore > 0))
         AppCard(
           semanticLabel: '${i18n.name(p)}. ${t('tapToOpen')}',
           onTap: () => push(context, PatientDetailScreen(patientId: p.id)),
@@ -206,7 +208,7 @@ class _DoctorDashboard extends StatelessWidget {
                 FlagPill(icon: Mdi.alert, text: t('outOfRangeDays', {'n': s.outOfRange7}), fg: C.high, bg: C.highSoft),
               if (s.missed7 > 0)
                 FlagPill(icon: Mdi.calendarRemove, text: t('missedDays', {'n': s.missed7}), fg: C.missed, bg: C.missedSoft),
-              if (s.attentionScore == 0) const StatusBadge(BadgeLevel.normal, small: true),
+              if (s.latest != null && s.attentionScore == 0 && s.missed7 == 0 && s.outOfRange7 == 0) const StatusBadge(BadgeLevel.normal, small: true),
             ]),
             Container(
               padding: const EdgeInsets.only(top: Sp.md),
@@ -230,7 +232,6 @@ class _DoctorDashboard extends StatelessWidget {
                 ),
               ]),
             ),
-            const AppText('mmHg · mg/dL', variant: TextVariant.caption, color: C.textMuted),
           ],
         ),
       if (rows.isEmpty) EmptyState(icon: Mdi.accountMultipleOutline, title: t('noLinkedPatients')),

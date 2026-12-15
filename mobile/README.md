@@ -69,7 +69,7 @@ iPhone builds **need a Mac with Xcode**.
 
 The layout is fluid, so nothing is fixed to one phone. It was laid out for 360–430 dp wide screens, which covers S22+ (~384 dp), S22 Ultra (~384–412 dp), S20 Ultra (~412 dp) and iPhone 17 (~402 pt). It handles notches, punch-hole cameras, the iPhone Dynamic Island and the home indicator through SafeArea.
 
-The app follows the phone's **font size** setting, capped at 1.3× so the layout doesn't break, and has its own text-size setting (Normal / Large / Extra large). It is portrait-only.
+The app respects system text scaling and offers its own text-size setting. At large sizes, report values and pressure fields stack vertically. The portrait layout uses bottom tabs on phones and a side navigation rail at widths of 720 dp or more.
 
 ---
 
@@ -99,7 +99,7 @@ Things to try:
 
 ```
 lib/
-  main.dart, app.dart              app start, theme, KH/EN locale, text-size cap
+  main.dart, app.dart              app start, theme, KH/EN locale, system text scaling
   theme/tokens.dart                ALL colours, spacing, radii, type scale
   theme/icons.dart                 the Material Design Icons the app uses (font in assets/fonts)
   l10n/strings.dart                I18n: t(key), Khmer numerals and dates (NFR-01, NFR-02)

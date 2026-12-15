@@ -18,7 +18,7 @@ class EHealthApp extends StatelessWidget {
       child: Builder(builder: (context) {
         final lang = AppScope.of(context).settings.lang;
         return MaterialApp(
-          title: 'E-Health',
+          title: AppScope.of(context).i18n.t('appName'),
           debugShowCheckedModeBanner: false,
           locale: Locale(lang.name),
           supportedLocales: const [Locale('km'), Locale('en')],
@@ -31,14 +31,7 @@ class EHealthApp extends StatelessWidget {
             fontFamilyFallback: const [Fonts.khmer],
             textSelectionTheme: const TextSelectionThemeData(cursorColor: C.focus, selectionHandleColor: C.focus),
           ),
-          // The phone's font size is respected, capped at ×1.3 so layouts don't break.
-          builder: (context, child) {
-            final mq = MediaQuery.of(context);
-            return MediaQuery(
-              data: mq.copyWith(textScaler: mq.textScaler.clamp(maxScaleFactor: 1.3)),
-              child: ToastHost(child: child!),
-            );
-          },
+          builder: (context, child) => ToastHost(child: child!),
           home: const _Root(),
         );
       }),
