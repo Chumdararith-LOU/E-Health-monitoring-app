@@ -25,7 +25,8 @@ const Map<String, String> reportsKm = {
   'myPatients': 'អ្នកជំងឺរបស់ខ្ញុំ',
   'myRelatives': 'អ្នកដែលខ្ញុំតាមដាន',
   'noLinkedPatients': 'មិនទាន់មានអ្នកជំងឺភ្ជាប់',
-  'noLinkedPatientsHint': 'សុំលេខកូដអញ្ជើញ ៦ ខ្ទង់ពីអ្នកជំងឺ រួចបញ្ចូលនៅ ការកំណត់ → អ្នកជំងឺដែលបានភ្ជាប់។',
+  'noLinkedPatientsHint':
+      'សុំលេខកូដអញ្ជើញ ៦ ខ្ទង់ពីអ្នកជំងឺ រួចបញ្ចូលនៅ ការកំណត់ → អ្នកជំងឺដែលបានភ្ជាប់។',
   'readOnly': 'មើលតែប៉ុណ្ណោះ',
   'switchPatient': 'ប្តូរអ្នកជំងឺ',
   'choosePatient': 'ជ្រើសរើសអ្នកជំងឺ',
@@ -34,11 +35,12 @@ const Map<String, String> reportsKm = {
   // reports
   'reportsTitle': 'របាយការណ៍',
   'period': 'រយៈពេល',
-  'summary': 'សង្ខេប',
+  'summary': 'សង្ខេបតាមរយៈពេល',
   'min': 'ទាបបំផុត',
   'max': 'ខ្ពស់បំផុត',
   'avg': 'មធ្យម',
   'daysRecorded': 'បានកត់ត្រា {n} ថ្ងៃ ក្នុងចំណោម {total} ថ្ងៃ',
+  'glucoseInTarget': 'ស្ថិតក្នុងគោលដៅ',
   'noData': 'គ្មានទិន្នន័យ',
   'chartHint': 'ចុចលើក្រាហ្វ ដើម្បីមើលលទ្ធផល',
   'tableView': 'បង្ហាញជាតារាង',
@@ -52,7 +54,8 @@ const Map<String, String> reportsKm = {
   'pickEnd': 'ចុចថ្ងៃចុងក្រោយ',
   'apply': 'អនុវត្ត',
   'exportPdf': 'នាំចេញ PDF',
-  'exportSoon': 'ការនាំចេញ PDF ស្ថិតក្នុងផែនការ (US-18)។ មិនមានក្នុងកម្មវិធីសាកល្បងនេះទេ។',
+  'exportSoon':
+      'ការនាំចេញ PDF ស្ថិតក្នុងផែនការ (US-18)។ មិនមានក្នុងកម្មវិធីសាកល្បងនេះទេ។',
 
   // doctor home & patient view
   'dashboardTitle': 'អ្នកជំងឺរបស់ខ្ញុំ',
@@ -95,7 +98,8 @@ const Map<String, String> reportsEn = {
   'myPatients': 'My patients',
   'myRelatives': 'People I follow',
   'noLinkedPatients': 'No linked patients yet',
-  'noLinkedPatientsHint': 'Ask the patient for a 6-digit invite code, then add it in Settings → Linked patients.',
+  'noLinkedPatientsHint':
+      'Ask the patient for a 6-digit invite code, then add it in Settings → Linked patients.',
   'readOnly': 'View only',
   'switchPatient': 'Switch patient',
   'choosePatient': 'Choose a patient',
@@ -104,11 +108,12 @@ const Map<String, String> reportsEn = {
   // reports
   'reportsTitle': 'Reports',
   'period': 'Period',
-  'summary': 'Summary',
+  'summary': 'Period overview',
   'min': 'Min',
   'max': 'Max',
   'avg': 'Average',
   'daysRecorded': 'Recorded on {n} of {total} days',
+  'glucoseInTarget': 'In target',
   'noData': 'No data',
   'chartHint': 'Tap the chart to see a reading',
   'tableView': 'Show as table',
@@ -133,7 +138,8 @@ const Map<String, String> reportsEn = {
   'sortedByFlags': 'Sorted: patients who need attention first',
   'latest': 'Latest',
   'addNote': 'Add note',
-  'notePlaceholderDoctor': 'Write a clinical note for the patient and caretaker',
+  'notePlaceholderDoctor':
+      'Write a clinical note for the patient and caretaker',
   'noteSaved': 'Note saved',
   'noNotes': 'No notes yet',
   'age': '{n} years',

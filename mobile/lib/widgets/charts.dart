@@ -15,7 +15,12 @@ class ChartPoint {
 }
 
 class ChartSeries {
-  const ChartSeries({required this.key, required this.label, required this.color, required this.points, this.band});
+  const ChartSeries(
+      {required this.key,
+      required this.label,
+      required this.color,
+      required this.points,
+      this.band});
   final String key;
   final String label;
   final Color color;
@@ -37,7 +42,9 @@ _Ticks _niceTicks(double min, double max, [int count = 4]) {
   final span = (max - min) == 0 ? 1.0 : max - min;
   final step0 = span / count;
   final mag = math.pow(10, (math.log(step0) / math.ln10).floor()).toDouble();
-  final step = [1, 2, 5, 10].map((m) => m * mag).firstWhere((s) => s >= step0, orElse: () => step0);
+  final step = [1, 2, 5, 10]
+      .map((m) => m * mag)
+      .firstWhere((s) => s >= step0, orElse: () => step0);
   final lo = (min / step).floor() * step;
   final hi = (max / step).ceil() * step;
   final values = <double>[];
@@ -55,7 +62,7 @@ class LineChart extends StatefulWidget {
     required this.series,
     required this.from,
     required this.to,
-    this.height = 210,
+    this.height = 190,
     this.decimals = 0,
     this.onOpen,
   });
@@ -76,7 +83,10 @@ class _LineChartState extends State<LineChart> {
   static const _padL = 40.0, _padR = 12.0;
 
   List<DateTime> get _times {
-    final set = <DateTime>{for (final s in widget.series) for (final p in s.points) p.t};
+    final set = <DateTime>{
+      for (final s in widget.series)
+        for (final p in s.points) p.t
+    };
     return set.toList()..sort();
   }
 
@@ -84,8 +94,13 @@ class _LineChartState extends State<LineChart> {
     final times = _times;
     if (times.isEmpty) return;
     final plotW = math.max(1.0, width - _padL - _padR);
-    final span = math.max(1, widget.to.millisecondsSinceEpoch - widget.from.millisecondsSinceEpoch);
-    double x(DateTime t) => _padL + (t.millisecondsSinceEpoch - widget.from.millisecondsSinceEpoch) / span * plotW;
+    final span = math.max(1,
+        widget.to.millisecondsSinceEpoch - widget.from.millisecondsSinceEpoch);
+    double x(DateTime t) =>
+        _padL +
+        (t.millisecondsSinceEpoch - widget.from.millisecondsSinceEpoch) /
+            span *
+            plotW;
     var best = times.first;
     var bestD = double.infinity;
     for (final t in times) {
@@ -119,7 +134,8 @@ class _LineChartState extends State<LineChart> {
             border: band ? Border.all(color: C.borderStrong) : null,
           ),
         );
-    Widget legendItem(Widget sw, String label) => Row(mainAxisSize: MainAxisSize.min, children: [
+    Widget legendItem(Widget sw, String label) =>
+        Row(mainAxisSize: MainAxisSize.min, children: [
           sw,
           const SizedBox(width: 6),
           AppText(label, variant: TextVariant.caption),
@@ -131,14 +147,16 @@ class _LineChartState extends State<LineChart> {
         Padding(
           padding: const EdgeInsets.only(bottom: Sp.sm),
           child: Wrap(spacing: Sp.md, runSpacing: Sp.xs, children: [
-            if (widget.series.length > 1)
-              for (final s in widget.series) legendItem(swatch(s.color), s.label),
-            legendItem(swatch(C.band, band: true), i18n.t('normalRange')),
+            for (final s in widget.series) legendItem(swatch(s.color), s.label),
+            if (widget.series.any((s) => s.band != null))
+              legendItem(swatch(C.band, band: true), i18n.t('normalRange')),
           ]),
         ),
         Semantics(
           image: true,
-          label: widget.series.map((s) => '${s.label}: ${s.points.length}').join(', '),
+          label: widget.series
+              .map((s) => '${s.label}: ${s.points.length}')
+              .join(', '),
           hint: i18n.t('chartHint'),
           child: LayoutBuilder(builder: (context, c) {
             final w = c.maxWidth;
@@ -156,7 +174,8 @@ class _LineChartState extends State<LineChart> {
                   sel: sel,
                   i18n: i18n,
                   latinStyle: appStyle(context, '0', size: 12, color: C.axis),
-                  dateStyle: appStyle(context, i18n.dateShort(widget.from), size: 12, color: C.axis),
+                  dateStyle: appStyle(context, i18n.dateShort(widget.from),
+                      size: 12, color: C.axis),
                   textScale: AppScope.of(context).settings.textScale,
                 ),
               ),
@@ -174,26 +193,31 @@ class _LineChartState extends State<LineChart> {
             ),
             child: Row(children: [
               Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  AppText('${i18n.date(sel)} · ${i18n.time(sel)}', variant: TextVariant.label, weight: W.semibold),
-                  for (final (s, p) in selPoints)
-                    Row(children: [
-                      swatch(s.color),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text.rich(
-                          TextSpan(children: [
-                            TextSpan(text: '${s.label}: '),
-                            TextSpan(
-                              text: i18n.n(p.v, widget.decimals),
-                              style: const TextStyle(fontWeight: FontWeight.w700),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AppText('${i18n.date(sel)} · ${i18n.time(sel)}',
+                          variant: TextVariant.label, weight: W.semibold),
+                      for (final (s, p) in selPoints)
+                        Row(children: [
+                          swatch(s.color),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text.rich(
+                              TextSpan(children: [
+                                TextSpan(text: '${s.label}: '),
+                                TextSpan(
+                                  text: i18n.n(p.v, widget.decimals),
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w700),
+                                ),
+                              ]),
+                              style: appStyle(context, s.label,
+                                  variant: TextVariant.label),
                             ),
-                          ]),
-                          style: appStyle(context, s.label, variant: TextVariant.label),
-                        ),
-                      ),
+                          ),
+                        ]),
                     ]),
-                ]),
               ),
               if (widget.onOpen != null)
                 Semantics(
@@ -204,14 +228,19 @@ class _LineChartState extends State<LineChart> {
                     child: Padding(
                       padding: const EdgeInsets.all(Sp.sm),
                       child: AppText('${i18n.t('readingDetail')} ›',
-                          variant: TextVariant.label, weight: W.bold, color: C.primary),
+                          variant: TextVariant.label,
+                          weight: W.bold,
+                          color: C.primary),
                     ),
                   ),
                 ),
             ]),
           )
         else
-          AppText(i18n.t('chartHint'), variant: TextVariant.caption, color: C.textMuted, align: TextAlign.center),
+          AppText(i18n.t('chartHint'),
+              variant: TextVariant.caption,
+              color: C.textMuted,
+              align: TextAlign.center),
       ],
     );
   }
@@ -238,7 +267,8 @@ class _ChartPainter extends CustomPainter {
 
   static const padL = 40.0, padR = 12.0, padT = 12.0, padB = 28.0;
 
-  void _text(Canvas canvas, String s, TextStyle style, Offset anchor, {TextAlign align = TextAlign.left, bool middleY = false}) {
+  void _text(Canvas canvas, String s, TextStyle style, Offset anchor,
+      {TextAlign align = TextAlign.left, bool middleY = false}) {
     final tp = TextPainter(
       text: TextSpan(text: s, style: style.copyWith(fontSize: 12, height: 1.0)),
       textDirection: TextDirection.ltr,
@@ -263,11 +293,17 @@ class _ChartPainter extends CustomPainter {
         if (s.band != null) ...[s.band!.$1, s.band!.$2],
       ],
     ];
-    final ticks = vals.isEmpty ? _niceTicks(0, 100) : _niceTicks(vals.reduce(math.min), vals.reduce(math.max));
+    final ticks = vals.isEmpty
+        ? _niceTicks(0, 100)
+        : _niceTicks(vals.reduce(math.min), vals.reduce(math.max));
     final lo = ticks.lo, hi = ticks.hi;
-    final span = math.max(1, to.millisecondsSinceEpoch - from.millisecondsSinceEpoch);
-    double x(DateTime t) => padL + (t.millisecondsSinceEpoch - from.millisecondsSinceEpoch) / span * plotW;
-    double y(double v) => padT + (1 - (v - lo) / math.max(1e-6, hi - lo)) * plotH;
+    final span =
+        math.max(1, to.millisecondsSinceEpoch - from.millisecondsSinceEpoch);
+    double x(DateTime t) =>
+        padL +
+        (t.millisecondsSinceEpoch - from.millisecondsSinceEpoch) / span * plotW;
+    double y(double v) =>
+        padT + (1 - (v - lo) / math.max(1e-6, hi - lo)) * plotH;
 
     // normal-range bands
     final dash = Paint()
@@ -275,7 +311,8 @@ class _ChartPainter extends CustomPainter {
       ..strokeWidth = 1;
     void dashed(double yy) {
       for (var xx = padL; xx < padL + plotW; xx += 8) {
-        canvas.drawLine(Offset(xx, yy), Offset(math.min(xx + 4, padL + plotW), yy), dash);
+        canvas.drawLine(
+            Offset(xx, yy), Offset(math.min(xx + 4, padL + plotW), yy), dash);
       }
     }
 
@@ -284,7 +321,9 @@ class _ChartPainter extends CustomPainter {
       if (b == null) continue;
       final top = y(math.min(hi, b.$2));
       final bottom = y(math.max(lo, b.$1));
-      canvas.drawRect(Rect.fromLTWH(padL, top, plotW, math.max(0, bottom - top)), Paint()..color = C.band);
+      canvas.drawRect(
+          Rect.fromLTWH(padL, top, plotW, math.max(0, bottom - top)),
+          Paint()..color = C.band);
       dashed(y(b.$2));
       dashed(y(b.$1));
     }
@@ -295,14 +334,21 @@ class _ChartPainter extends CustomPainter {
       ..strokeWidth = 1;
     for (final tv in ticks.values) {
       canvas.drawLine(Offset(padL, y(tv)), Offset(padL + plotW, y(tv)), grid);
-      _text(canvas, i18n.n(tv), latinStyle, Offset(padL - 6, y(tv)), align: TextAlign.right, middleY: true);
+      _text(canvas, i18n.n(tv), latinStyle, Offset(padL - 6, y(tv)),
+          align: TextAlign.right, middleY: true);
     }
 
     // x labels: start, middle, end
-    final mid = DateTime.fromMillisecondsSinceEpoch(from.millisecondsSinceEpoch + span ~/ 2);
-    final xs = [(from, TextAlign.left), (mid, TextAlign.center), (to, TextAlign.right)];
+    final mid = DateTime.fromMillisecondsSinceEpoch(
+        from.millisecondsSinceEpoch + span ~/ 2);
+    final xs = [
+      (from, TextAlign.left),
+      (mid, TextAlign.center),
+      (to, TextAlign.right)
+    ];
     for (final (t, align) in xs) {
-      _text(canvas, i18n.dateShort(t), dateStyle, Offset(x(t), size.height - 4), align: align);
+      _text(canvas, i18n.dateShort(t), dateStyle, Offset(x(t), size.height - 4),
+          align: align);
     }
 
     // lines
@@ -322,33 +368,54 @@ class _ChartPainter extends CustomPainter {
           ..strokeJoin = StrokeJoin.round
           ..strokeCap = StrokeCap.round,
       );
-      if (s.points.length <= 31) {
-        for (final p in s.points) {
-          final o = Offset(x(p.t), y(p.v));
-          canvas.drawCircle(o, 3.5, Paint()..color = s.color);
-          canvas.drawCircle(o, 3.5, Paint()
-            ..color = C.surface
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.5);
-        }
+      final markerStep = math.max(1, (s.points.length / 18).ceil());
+      for (var i = 0; i < s.points.length; i += markerStep) {
+        final p = s.points[i];
+        final o = Offset(x(p.t), y(p.v));
+        canvas.drawCircle(o, 3.5, Paint()..color = s.color);
+        canvas.drawCircle(
+            o,
+            3.5,
+            Paint()
+              ..color = C.surface
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.5);
+      }
+      if (s.points.isNotEmpty && (s.points.length - 1) % markerStep != 0) {
+        final p = s.points.last;
+        final o = Offset(x(p.t), y(p.v));
+        canvas.drawCircle(o, 3.5, Paint()..color = s.color);
+        canvas.drawCircle(
+            o,
+            3.5,
+            Paint()
+              ..color = C.surface
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.5);
       }
     }
 
     // selection
     final selT = sel;
     if (selT != null) {
-      canvas.drawLine(Offset(x(selT), padT), Offset(x(selT), padT + plotH), Paint()
-        ..color = C.text
-        ..strokeWidth = 1);
+      canvas.drawLine(
+          Offset(x(selT), padT),
+          Offset(x(selT), padT + plotH),
+          Paint()
+            ..color = C.text
+            ..strokeWidth = 1);
       for (final s in series) {
         for (final p in s.points) {
           if (p.t != selT) continue;
           final o = Offset(x(p.t), y(p.v));
           canvas.drawCircle(o, 6, Paint()..color = s.color);
-          canvas.drawCircle(o, 6, Paint()
-            ..color = C.surface
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2);
+          canvas.drawCircle(
+              o,
+              6,
+              Paint()
+                ..color = C.surface
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 2);
         }
       }
     }
@@ -356,12 +423,21 @@ class _ChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ChartPainter old) =>
-      old.series != series || old.sel != sel || old.from != from || old.to != to || old.i18n != i18n;
+      old.series != series ||
+      old.sel != sel ||
+      old.from != from ||
+      old.to != to ||
+      old.i18n != i18n;
 }
 
 /// Tiny trend line for cards (no axes; the card states the numbers in text).
 class Sparkline extends StatelessWidget {
-  const Sparkline({super.key, required this.values, this.color = C.series1, this.width = 120, this.height = 40});
+  const Sparkline(
+      {super.key,
+      required this.values,
+      this.color = C.series1,
+      this.width = 120,
+      this.height = 40});
   final List<double> values;
   final Color color;
   final double width;
@@ -370,7 +446,8 @@ class Sparkline extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ExcludeSemantics(
-      child: CustomPaint(size: Size(width, height), painter: _SparkPainter(values, color)),
+      child: CustomPaint(
+          size: Size(width, height), painter: _SparkPainter(values, color)),
     );
   }
 }
@@ -401,9 +478,11 @@ class _SparkPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
-    canvas.drawCircle(Offset(px(values.length - 1), py(values.last)), 3.5, Paint()..color = color);
+    canvas.drawCircle(Offset(px(values.length - 1), py(values.last)), 3.5,
+        Paint()..color = color);
   }
 
   @override
-  bool shouldRepaint(_SparkPainter old) => old.values != values || old.color != color;
+  bool shouldRepaint(_SparkPainter old) =>
+      old.values != values || old.color != color;
 }
