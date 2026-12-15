@@ -15,7 +15,7 @@ Admin:   Users & roles · Tracked fields · Links · Readings support           
 ```
 
 - At most **two levels**. Breadcrumbs show the way back.
-- On desktop, doctors use the header and admins use a sidebar. Both use a bottom bar on phones.
+- Doctors and admins use a desktop sidebar. On phones, doctors open a side menu and admins use the bottom bar.
 - Tabs, period and filters are kept in the URL (`?tab=readings&p=90`), so Back and Refresh work and a view can be bookmarked or shared.
 
 ## 2. Heuristics applied

@@ -69,7 +69,7 @@ iPhone builds **need a Mac with Xcode**.
 
 The layout is fluid, so nothing is fixed to one phone. It was laid out for 360–430 dp wide screens, which covers S22+ (~384 dp), S22 Ultra (~384–412 dp), S20 Ultra (~412 dp) and iPhone 17 (~402 pt). It handles notches, punch-hole cameras, the iPhone Dynamic Island and the home indicator through SafeArea.
 
-The app respects system text scaling and offers its own text-size setting. At large sizes, report values and pressure fields stack vertically. The portrait layout uses bottom tabs on phones and a side navigation rail at widths of 720 dp or more.
+The app respects system text scaling and offers its own text-size setting. At large sizes, report values and pressure fields stack vertically. On phones, doctors open a side menu and other roles use bottom tabs. All roles use a navigation rail at widths of 720 dp or more.
 
 ---
 
@@ -113,7 +113,7 @@ lib/
   state/app_state.dart             local store + dev JWT token; plays the API's role until every module lands
   widgets/                         the shared UI kit: AppText, AppButton, AppCard, AppField, Segmented,
                                    StatusBadge, LineChart, PatientSwitcher, sheets, dialog + toast
-  screens/shell.dart               header, role-based bottom tabs, push() / goToTab()
+  screens/shell.dart               header, role-based navigation, push() / goToTab()
   screens/auth/                    sign in                              → Phayuk (US-01)
   screens/home/                    Home per role, patient page, notes   → Rith (US-14, US-13, US-12, US-19)
   screens/record/record_screen     choose photo or typing               → Seyla (US-04)

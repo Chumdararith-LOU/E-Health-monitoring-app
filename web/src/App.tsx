@@ -58,8 +58,16 @@ function Shell() {
   const { user, i18n, state, setSettings, signOut } = useApp();
   const { confirm } = useFeedback();
   const loc = useLocation();
+  const drawer = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 901px)');
+    const closeDrawer = () => drawer.current?.close();
+    desktop.addEventListener('change', closeDrawer);
+    return () => desktop.removeEventListener('change', closeDrawer);
+  }, []);
   const patientList = useRef<PatientListState | null>(null);
   useEffect(() => {
+    drawer.current?.close();
     if (loc.pathname === '/patients' && patientList.current?.focusedId) {
       const link = document.getElementById(patientList.current.focusedId);
       patientList.current.focusedId = null;
@@ -97,8 +105,13 @@ function Shell() {
         document.getElementById('main')?.focus();
       }}>{i18n.t('skipToContent')}</a>
       <header className="topbar">
+        {user.role === 'doctor' && (
+          <button className="icon-btn menu-toggle" aria-label={i18n.t('mainNav')} aria-haspopup="dialog"
+            onClick={() => drawer.current?.showModal()}>
+            <Icon name="menu" size={24} />
+          </button>
+        )}
         <NavLink to={homeFor(user.role)} className="brand"><Brand /></NavLink>
-        {user.role === 'doctor' && <nav className="nav" aria-label={i18n.t('mainNav')}>{navigation}</nav>}
         <div className="right row">
           <span className="demo-label">{i18n.t('demo')}</span>
           <Segmented
@@ -119,15 +132,30 @@ function Shell() {
           </button>
         </div>
       </header>
-      {user.role === 'admin' && (
-        <aside className="sidebar">
-          <nav className="nav" aria-label={i18n.t('mainNav')}>{navigation}</nav>
-        </aside>
-      )}
+      <aside className="sidebar">
+        <nav className="nav" aria-label={i18n.t('mainNav')}>{navigation}</nav>
+      </aside>
       <main id="main" className="content" tabIndex={-1}>
         <Outlet context={patientList} />
       </main>
-      <nav className="bottom-nav" aria-label={i18n.t('mainNav')}>{navigation}</nav>
+      {user.role === 'doctor' ? (
+        <dialog className="nav-drawer" ref={drawer} aria-label={i18n.t('mainNav')}
+          onClick={(event) => { if (event.target === event.currentTarget) drawer.current?.close(); }}>
+          <div>
+            <div className="row">
+              <strong>{i18n.name(user)}</strong>
+              <button className="icon-btn right" aria-label={i18n.t('close')} onClick={() => drawer.current?.close()}>
+                <Icon name="close" />
+              </button>
+            </div>
+            <nav className="nav" aria-label={i18n.t('mainNav')} onClick={() => drawer.current?.close()}>
+              {navigation}
+            </nav>
+          </div>
+        </dialog>
+      ) : (
+        <nav className="bottom-nav" aria-label={i18n.t('mainNav')}>{navigation}</nav>
+      )}
     </div>
   );
 }

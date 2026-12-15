@@ -1,4 +1,4 @@
-// App frame: header + role-based bottom tabs, and the navigation helpers
+// App frame: header, role-based navigation and navigation helpers
 // every screen uses. Tabs depend on the role, but their order and icons never
 // change (consistency).
 
@@ -28,9 +28,10 @@ void goToTab(BuildContext context, AppTab tab) {
 
 /// White header with a left-aligned title, like the design's native stack header.
 class AppHeader extends StatelessWidget implements PreferredSizeWidget {
-  const AppHeader({super.key, required this.title, this.showBack = false});
+  const AppHeader({super.key, required this.title, this.showBack = false, this.showMenu = false});
   final String title;
   final bool showBack;
+  final bool showMenu;
 
   @override
   Size get preferredSize => const Size.fromHeight(64);
@@ -51,9 +52,9 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
       elevation: 0,
       scrolledUnderElevation: 0,
       systemOverlayStyle: SystemUiOverlayStyle.dark,
-      automaticallyImplyLeading: false,
+      automaticallyImplyLeading: showMenu,
       leading: showBack ? const BackButton(color: C.primary) : null,
-      titleSpacing: showBack ? 0 : Sp.lg,
+      titleSpacing: showBack || showMenu ? 0 : Sp.lg,
       title: Semantics(
         header: true,
         child: Text(
@@ -84,8 +85,15 @@ class StackPage extends StatelessWidget {
   }
 }
 
-class Shell extends StatelessWidget {
+class Shell extends StatefulWidget {
   const Shell({super.key});
+
+  @override
+  State<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<Shell> {
+  bool _drawerOpen = false;
 
   @override
   Widget build(BuildContext context) {
@@ -118,6 +126,7 @@ class Shell extends StatelessWidget {
         };
 
     final wide = MediaQuery.sizeOf(context).width >= 720;
+    final useDrawer = user.role == Role.doctor && !wide;
     final pages = IndexedStack(
       index: tabs.indexOf(current),
       children: [
@@ -129,14 +138,49 @@ class Shell extends StatelessWidget {
       ],
     );
     return PopScope(
-      // Android back on another tab returns to Home first.
-      canPop: current == AppTab.home,
+      // Give the drawer the first Back press before returning to the patient list.
+      canPop: current == AppTab.home || (useDrawer && _drawerOpen),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) st.setTab(AppTab.home);
       },
       child: Scaffold(
         backgroundColor: C.bg,
-        appBar: AppHeader(title: title(current)),
+        appBar: AppHeader(title: title(current), showMenu: useDrawer),
+        onDrawerChanged: (open) => setState(() => _drawerOpen = open),
+        drawer: useDrawer
+            ? Drawer(
+                backgroundColor: C.surface,
+                shape: const RoundedRectangleBorder(),
+                child: SafeArea(
+                  child: ListView(
+                    padding: const EdgeInsets.symmetric(vertical: Sp.md, horizontal: Sp.sm),
+                    children: [
+                      ListTile(
+                        title: AppText(i18n.name(user), weight: W.semibold),
+                        trailing: const CloseButton(color: C.textMuted),
+                      ),
+                      const AppDivider(),
+                      const SizedBox(height: Sp.md),
+                      for (final tab in tabs)
+                        ListTile(
+                          selected: tab == current,
+                          selectedTileColor: C.primarySoft,
+                          leading: Icon(tab == current ? _tabIcons[tab]!.$1 : _tabIcons[tab]!.$2,
+                              color: tab == current ? C.primary : C.textMuted),
+                          title: AppText(label(tab),
+                              variant: TextVariant.body,
+                              weight: tab == current ? W.semibold : W.medium,
+                              color: tab == current ? C.primary : C.text),
+                          onTap: () {
+                            Navigator.pop(context);
+                            st.setTab(tab);
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              )
+            : null,
         body: Row(children: [
           if (wide)
             NavigationRail(
@@ -157,7 +201,7 @@ class Shell extends StatelessWidget {
             ),
           Expanded(child: pages),
         ]),
-        bottomNavigationBar: wide ? null : _TabBar(tabs: tabs, current: current, label: label, onTap: st.setTab),
+        bottomNavigationBar: wide || useDrawer ? null : _TabBar(tabs: tabs, current: current, label: label, onTap: st.setTab),
       ),
     );
   }
