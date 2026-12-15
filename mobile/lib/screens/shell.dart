@@ -60,7 +60,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
           title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: appStyle(context, title, size: 20 * math.min(scale, 1.15) / scale, weight: W.semibold),
+          style: appStyle(context, title, size: TextVariant.heading.size * math.min(scale, 1.15) / scale, weight: W.semibold),
         ),
       ),
       shape: const Border(bottom: BorderSide(color: C.border)),

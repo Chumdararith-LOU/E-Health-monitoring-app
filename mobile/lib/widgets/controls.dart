@@ -299,7 +299,7 @@ class _AppFieldState extends State<AppField> {
     final style = appStyle(
       context,
       sample,
-      size: widget.large ? 32 : TextVariant.body.size,
+      variant: widget.large ? TextVariant.display : TextVariant.body,
       weight: widget.large ? W.semibold : W.regular,
     ).copyWith(letterSpacing: widget.letterSpacing, height: widget.multiline ? null : 1.2);
 
