@@ -29,6 +29,13 @@
       "when": 1797434916831,
       "tag": "0003_thankful_cloak",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797435205560,
+      "tag": "0004_common_iron_patriot",
+      "breakpoints": true
     }
   ]
 }

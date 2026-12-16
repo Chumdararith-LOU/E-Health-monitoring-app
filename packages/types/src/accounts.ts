@@ -80,3 +80,37 @@ export interface AdminUserLinksDto {
   sharesWith: AdminLinkDto[]; // people who can see this user's data
   hasAccessTo: AdminLinkDto[]; // people whose data this user can see
 }
+
+// ---- sharing ----
+
+export interface SharingCodeDto {
+  code: string; // 6 digits; also what the QR contains
+  expiresAt: string;
+}
+
+export interface RedeemSharingCodeInput {
+  code: string;
+}
+
+export interface SharingLinkDto {
+  id: string;
+  permission: 'read' | 'write';
+  status: 'pending' | 'active';
+  createdAt: string;
+  person: {
+    id: string;
+    nameEn: string;
+    nameKm: string;
+    email: string | null;
+    phone: string | null;
+  };
+}
+
+export interface SharingListDto {
+  sharedByMe: SharingLinkDto[]; // people who see, or are asking to see, my data
+  sharedWithMe: SharingLinkDto[]; // people whose data I see, or have asked to see
+}
+
+export interface SharingPermissionInput {
+  permission: 'read' | 'write';
+}

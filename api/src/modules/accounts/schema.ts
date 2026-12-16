@@ -57,7 +57,6 @@ export const inviteCodes = pgTable(
     patientId: text('patient_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    relation: text('relation', { enum: ['doctor', 'caretaker', 'family'] }).notNull(),
     expiresAt: text('expires_at').notNull(),
     usedAt: text('used_at'),
     createdAt: text('created_at').notNull().$defaultFn(nowIso),

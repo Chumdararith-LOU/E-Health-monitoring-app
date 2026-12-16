@@ -16,9 +16,11 @@ import { DUMMY_HASH, hashPassword, verifyPassword } from './password';
 import { sendResetCode } from './password-reset';
 import { rateLimit } from './rate-limit';
 import { users } from './schema';
+import { sharingRouter } from './sharing-routes';
 
 export const accountsRouter = Router();
 accountsRouter.use('/admin/users', adminRouter);
+accountsRouter.use('/sharing', sharingRouter);
 
 function dbOf(req: Request): Db {
   const getter = req.app.locals.getDb as (() => Db) | undefined;

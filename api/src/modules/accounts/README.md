@@ -60,3 +60,16 @@ Error keys the apps must translate: `errors.invalid_credentials`, `errors.email_
 - `GET /admin/users`, `PATCH /admin/users/:id { suspended }`, `GET /admin/users/:id/links`, `DELETE /admin/users/:id/links/:linkId`.
 - Suspension is checked on every signed-in request, through `registerAccountCheck` in `shared/auth.ts`.
 - New error keys for the apps: `errors.account_suspended`, `errors.cannot_suspend_admin`.
+
+## Sharing (QR)
+
+| Route                                            | Who          | What                                                            |
+| ------------------------------------------------ | ------------ | --------------------------------------------------------------- |
+| `POST /sharing/codes`                            | owner        | 6-digit code, 10 minutes, one use. The apps draw the QR from it |
+| `POST /sharing/requests { code }`                | other person | Pending request, no access yet                                  |
+| `POST /sharing/links/:id/approve { permission }` | owner        | Active, `read` by default                                       |
+| `PATCH /sharing/links/:id { permission }`        | owner        | Switch `read` / `write`                                         |
+| `DELETE /sharing/links/:id`                      | either       | Decline, revoke or leave                                        |
+| `GET /sharing`                                   | anyone       | `sharedByMe` and `sharedWithMe`                                 |
+
+New error keys for the apps: `errors.own_code`, `errors.already_linked` (and `errors.invalid_code`).

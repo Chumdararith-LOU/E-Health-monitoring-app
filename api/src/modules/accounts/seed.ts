@@ -304,7 +304,6 @@ export async function seedAccounts(db: Db): Promise<void> {
     .values({
       code: '246810',
       patientId: 'p1',
-      relation: 'family',
       expiresAt: tomorrow,
     })
     .onConflictDoNothing();

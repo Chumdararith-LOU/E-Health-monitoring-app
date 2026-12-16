@@ -51,16 +51,16 @@ paths:
     $ref: './accounts.yaml#/adminUserLinks'
   /admin/users/{userId}/links/{linkId}:
     $ref: './accounts.yaml#/adminUserLinkById'
-  /patients/{patientId}/invite-codes:
-    $ref: './accounts.yaml#/inviteCodes'
-  /invite-codes/redeem:
-    $ref: './accounts.yaml#/redeemInviteCode'
-  /patients/{patientId}/links:
-    $ref: './accounts.yaml#/patientLinks'
-  /links/{linkId}:
-    $ref: './accounts.yaml#/linkById'
-  /me/patients:
-    $ref: './accounts.yaml#/myPatients'
+  /sharing:
+    $ref: './accounts.yaml#/sharing'
+  /sharing/codes:
+    $ref: './accounts.yaml#/sharingCodes'
+  /sharing/requests:
+    $ref: './accounts.yaml#/sharingRequests'
+  /sharing/links/{linkId}/approve:
+    $ref: './accounts.yaml#/sharingApprove'
+  /sharing/links/{linkId}:
+    $ref: './accounts.yaml#/sharingLinkById'
   /doctor/patients:
     $ref: './accounts.yaml#/doctorPatients'
   /patients/{patientId}/notes:
