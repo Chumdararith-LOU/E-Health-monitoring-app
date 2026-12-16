@@ -13,6 +13,7 @@ import '../../l10n/strings.dart';
 import '../../state/app_state.dart';
 import '../../widgets/widgets.dart';
 import '../shell.dart';
+import 'sharing_screens.dart';
 
 const _relIcon = {
   LinkRelation.doctor: Mdi.stethoscope,
@@ -54,6 +55,8 @@ class CareTeamScreen extends StatelessWidget {
     final t = i18n.t;
     final user = st.user;
     if (user == null) return const SizedBox.shrink();
+    // signed in to the API → real sharing; the rest of this screen is the offline demo
+    if (st.token != null) return const SharingScreen();
 
     if (user.role != Role.patient) {
       final mine = st.data.links.where((l) => l.userId == user.id).toList();
@@ -379,7 +382,9 @@ class _LinkPatientScreenState extends State<LinkPatientScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final t = AppScope.of(context).i18n.t;
+    final st = AppScope.of(context);
+    if (st.token != null) return const AddPersonScreen();
+    final t = st.i18n.t;
     return StackPage(
       title: t('linkPatient'),
       child: AppScreen(

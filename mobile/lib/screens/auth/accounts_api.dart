@@ -57,6 +57,119 @@ class AccountSession {
       );
 }
 
+/// One side of a sharing link (`SharingLinkDto`): the link plus the person on the other end.
+class SharingLink {
+  const SharingLink({
+    required this.id,
+    required this.write,
+    required this.pending,
+    required this.createdAt,
+    required this.personId,
+    required this.nameEn,
+    required this.nameKm,
+    this.email,
+    this.phone,
+  });
+
+  final String id;
+  final bool write;
+  final bool pending;
+  final DateTime createdAt;
+  final String personId;
+  final String nameEn;
+  final String nameKm;
+  final String? email;
+  final String? phone;
+
+  factory SharingLink.fromJson(Map<String, dynamic> json) {
+    final person = json['person'] as Map<String, dynamic>;
+    return SharingLink(
+      id: json['id'] as String,
+      write: json['permission'] == 'write',
+      pending: json['status'] == 'pending',
+      createdAt: DateTime.parse(json['createdAt'] as String).toLocal(),
+      personId: person['id'] as String,
+      nameEn: person['nameEn'] as String,
+      nameKm: person['nameKm'] as String,
+      email: person['email'] as String?,
+      phone: person['phone'] as String?,
+    );
+  }
+
+  String get contact => phone ?? email ?? '';
+}
+
+class SharingList {
+  const SharingList({required this.sharedByMe, required this.sharedWithMe});
+
+  final List<SharingLink> sharedByMe;
+  final List<SharingLink> sharedWithMe;
+
+  factory SharingList.fromJson(Map<String, dynamic> json) {
+    List<SharingLink> read(String key) =>
+        [for (final l in json[key] as List<dynamic>) SharingLink.fromJson(l as Map<String, dynamic>)];
+    return SharingList(sharedByMe: read('sharedByMe'), sharedWithMe: read('sharedWithMe'));
+  }
+}
+
+class SharingCode {
+  const SharingCode({required this.code, required this.expiresAt});
+
+  final String code;
+  final DateTime expiresAt;
+
+  factory SharingCode.fromJson(Map<String, dynamic> json) => SharingCode(
+        code: json['code'] as String,
+        expiresAt: DateTime.parse(json['expiresAt'] as String).toLocal(),
+      );
+}
+
+/// Where share links point. Nothing has to be hosted there yet: the app reads the token from
+/// the pasted text.
+const shareBaseUrl =
+    String.fromEnvironment('SHARE_BASE_URL', defaultValue: 'https://ehealth.kongvong.com');
+
+String shareLink(String token) => '$shareBaseUrl/share/$token';
+
+/// Accepts what people scan, type or paste: 6 digits, a link token, or a message containing a
+/// share link. Returns the code to send to the API, or null.
+String? parseShareInput(String raw) {
+  final text = fromKhmerDigits(raw).trim();
+  final link = RegExp(r'/share/([A-Za-z0-9_-]{32})(?![A-Za-z0-9_-])').firstMatch(text);
+  if (link != null) return link[1];
+  if (RegExp(r'^[A-Za-z0-9_-]{32}$').hasMatch(text)) return text;
+  final digits = text.replaceAll(RegExp(r'\s'), '');
+  return RegExp(r'^\d{6}$').hasMatch(digits) ? digits : null;
+}
+
+extension SharingApi on ApiClient {
+  Future<SharingList> sharing(String token) async =>
+      SharingList.fromJson(await requestJson('GET', '/sharing', token: token));
+
+  /// [link] false: 6 digits for 10 minutes. True: a link token for 24 hours.
+  Future<SharingCode> createSharingCode(String token, {bool link = false}) async => SharingCode.fromJson(
+        await requestJson('POST', '/sharing/codes', token: token, body: {'kind': link ? 'link' : 'code'}),
+      );
+
+  Future<void> requestSharing(String token, String code) async {
+    await requestJson('POST', '/sharing/requests', token: token, body: {'code': code});
+  }
+
+  Future<void> approveSharing(String token, String linkId, {required bool write}) async {
+    await requestJson('POST', '/sharing/links/$linkId/approve',
+        token: token, body: {'permission': write ? 'write' : 'read'});
+  }
+
+  Future<void> setSharingPermission(String token, String linkId, {required bool write}) async {
+    await requestJson('PATCH', '/sharing/links/$linkId',
+        token: token, body: {'permission': write ? 'write' : 'read'});
+  }
+
+  Future<void> removeSharing(String token, String linkId) async {
+    await requestJson('DELETE', '/sharing/links/$linkId', token: token);
+  }
+}
+
 extension AccountsApi on ApiClient {
   /// `POST /auth/login`. [identifier] is an email or a phone number.
   Future<AccountSession> login(String identifier, String password) async => AccountSession.fromJson(
@@ -116,6 +229,9 @@ String accountErrorText(I18n i18n, Object error) {
     'too_many_requests' => 'acctErrTooMany',
     'code_cooldown' => 'acctErrCooldown',
     'mail_failed' => 'acctErrMailFailed',
+    'own_code' => 'shrErrOwnCode',
+    'already_linked' => 'shrErrAlready',
+    'account_suspended' => 'shrErrSuspended',
     _ => null,
   };
   return key != null ? i18n.t(key) : i18n.apiError(error.messageKey);

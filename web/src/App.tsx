@@ -7,7 +7,6 @@ import { PatientPage } from './pages/PatientPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SignInPage } from './pages/SignInPage';
 import { FieldsPage } from './pages/admin/FieldsPage';
-import { LinksPage } from './pages/admin/LinksPage';
 import { ReadingsSupportPage } from './pages/admin/ReadingsSupportPage';
 import { UsersPage } from './pages/admin/UsersPage';
 import { AppProvider, useApp } from './store/AppStore';
@@ -30,7 +29,6 @@ const NAV: Record<'doctor' | 'admin', NavItem[]> = {
   admin: [
     { to: '/admin/users', label: 'nav_users', icon: 'users' },
     { to: '/admin/fields', label: 'nav_fields', icon: 'fields' },
-    { to: '/admin/links', label: 'nav_links', icon: 'link' },
     { to: '/admin/readings', label: 'nav_readings', icon: 'readings' },
     { to: '/settings', label: 'nav_settings', icon: 'settings' },
   ],
@@ -202,7 +200,6 @@ export default function App() {
               <Route path="/patients/:id" element={<RequireRole roles={['doctor', 'admin']}><PatientPage /></RequireRole>} />
               <Route path="/admin/users" element={<RequireRole roles={['admin']}><UsersPage /></RequireRole>} />
               <Route path="/admin/fields" element={<RequireRole roles={['admin']}><FieldsPage /></RequireRole>} />
-              <Route path="/admin/links" element={<RequireRole roles={['admin']}><LinksPage /></RequireRole>} />
               <Route path="/admin/readings" element={<RequireRole roles={['admin']}><ReadingsSupportPage /></RequireRole>} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="*" element={<NotFound />} />

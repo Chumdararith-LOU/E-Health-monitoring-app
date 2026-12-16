@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- needed by release builds too: the app talks to the API -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="E-Health"
         android:name="${applicationName}"
