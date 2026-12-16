@@ -8,6 +8,20 @@
       "when": 1797386043422,
       "tag": "0000_lame_mentor",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797434103989,
+      "tag": "0001_perpetual_callisto",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797434110224,
+      "tag": "0002_square_aaron_stack",
+      "breakpoints": true
     }
   ]
 }

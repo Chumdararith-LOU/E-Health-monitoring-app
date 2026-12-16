@@ -1,0 +1,1 @@
+ALTER TABLE "patient_links" DROP COLUMN "relation";

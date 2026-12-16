@@ -13,10 +13,8 @@ export function registerAccessChecker(fn: AccessChecker): void {
 
 export async function canView(user: AuthUser, patientId: string): Promise<boolean> {
   if (checker) return checker(user, patientId);
-  if (user.role === 'patient') return user.id === patientId;
-  if (user.role === 'admin') return true;
-  // TODO(Phayuk): replace via registerAccessChecker with the real links check
-  return true;
+  // Without the accounts module only the owner and admins get in.
+  return user.role === 'admin' || user.id === patientId;
 }
 
 // Use after requireAuth.

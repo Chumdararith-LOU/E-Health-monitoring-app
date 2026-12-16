@@ -2,9 +2,6 @@
 
 import type { Role } from './common';
 
-// Roles a person can pick when registering. Admins are never self-registered.
-export type RegisterRole = Exclude<Role, 'admin'>;
-
 export interface UserDto {
   id: string;
   role: Role;
@@ -16,7 +13,6 @@ export interface UserDto {
 }
 
 export interface RegisterInput {
-  role: RegisterRole;
   nameEn?: string; // at least one of nameEn / nameKm is required
   nameKm?: string;
   email: string;

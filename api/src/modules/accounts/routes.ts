@@ -50,7 +50,6 @@ const newPassword = z.string().min(8).max(200);
 
 const registerBody = z
   .object({
-    role: z.enum(['patient', 'caretaker', 'family', 'doctor']),
     nameEn: z.string().trim().min(1).max(100).optional(),
     nameKm: z.string().trim().min(1).max(100).optional(),
     email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
@@ -106,11 +105,16 @@ accountsRouter.post(
     const body: z.infer<typeof registerBody> = req.body;
     const db = dbOf(req);
 
-    if ((await db.select({ id: users.id }).from(users).where(eq(users.email, body.email))).length > 0) {
+    if (
+      (await db.select({ id: users.id }).from(users).where(eq(users.email, body.email))).length > 0
+    ) {
       throw conflict('email_taken', 'errors.email_taken');
     }
     const phone = body.phone ? stripSpaces(body.phone) : null;
-    if (phone && (await db.select({ id: users.id }).from(users).where(samePhone(phone))).length > 0) {
+    if (
+      phone &&
+      (await db.select({ id: users.id }).from(users).where(samePhone(phone))).length > 0
+    ) {
       throw conflict('phone_taken', 'errors.phone_taken');
     }
 
@@ -119,7 +123,7 @@ accountsRouter.post(
     const passwordHash = await hashPassword(body.password);
     const [row] = await db
       .insert(users)
-      .values({ role: body.role, nameEn, nameKm, email: body.email, phone, passwordHash })
+      .values({ role: 'user', nameEn, nameKm, email: body.email, phone, passwordHash })
       .returning();
 
     // The account exists even if the email fails; the user can ask for a new code later.
@@ -256,7 +260,10 @@ accountsRouter.post(
     }
     await db
       .update(users)
-      .set({ passwordHash: await hashPassword(body.newPassword), updatedAt: new Date().toISOString() })
+      .set({
+        passwordHash: await hashPassword(body.newPassword),
+        updatedAt: new Date().toISOString(),
+      })
       .where(eq(users.id, row.id));
     res.status(204).end();
   },

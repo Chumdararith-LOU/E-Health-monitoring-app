@@ -11,6 +11,7 @@ import { type Db, getDb } from '../../shared/db';
 import { badRequest, conflict, forbidden, notFound } from '../../shared/errors';
 import { newId } from '../../shared/ids';
 import { validate } from '../../shared/validate';
+import { canWritePatient } from '../accounts';
 import { customFields, readings, readingValues } from './schema';
 
 export const readingsRouter = Router();
@@ -20,16 +21,10 @@ function dbOf(req: Request): Db {
   return (getter ?? getDb)();
 }
 
-function canWriteReading(user: AuthUser, patientId: string): boolean {
-  if (user.role === 'admin') return true;
-  if (user.role === 'patient') return user.id === patientId;
-  return user.role === 'caretaker';
-}
-
-function canModifyReading(user: AuthUser, patientId: string, enteredBy: string): boolean {
-  if (user.role === 'admin') return true;
-  if (user.role === 'patient') return user.id === patientId;
-  return user.role === 'caretaker' && enteredBy === user.id;
+async function canModifyReading(db: Db, user: AuthUser, patientId: string, enteredBy: string) {
+  if (user.role === 'admin' || user.id === patientId) return true;
+  // someone sharing with write permission may change only what they logged themselves
+  return enteredBy === user.id && (await canWritePatient(db, user, patientId));
 }
 
 const isoDateRegex = /^\d{4}-\d{2}-\d{2}$/;
@@ -209,7 +204,7 @@ readingsRouter.post(
   async (req, res) => {
     const user = req.user!;
     const patientId = req.params.patientId as string;
-    if (!canWriteReading(user, patientId)) {
+    if (!(await canWritePatient(dbOf(req), user, patientId))) {
       throw forbidden();
     }
 
@@ -276,7 +271,7 @@ readingsRouter.put(
       );
     if (!existing) throw notFound();
 
-    if (!canModifyReading(req.user!, patientId, existing.enteredBy)) {
+    if (!(await canModifyReading(dbOf(req), req.user!, patientId, existing.enteredBy))) {
       throw forbidden();
     }
 
@@ -335,7 +330,7 @@ readingsRouter.delete(
       );
     if (!existing) throw notFound();
 
-    if (!canModifyReading(req.user!, patientId, existing.enteredBy)) {
+    if (!(await canModifyReading(dbOf(req), req.user!, patientId, existing.enteredBy))) {
       throw forbidden();
     }
 

@@ -25,7 +25,8 @@ export const apiResetPassword = (input: ResetPasswordInput) =>
 export function userFromDto(dto: UserDto): User {
   return {
     id: dto.id,
-    role: dto.role,
+    // The old screens still know patient/doctor/...; the API only says user or admin.
+    role: dto.role === 'admin' ? 'admin' : 'patient',
     nameEn: dto.nameEn,
     nameKm: dto.nameKm,
     phone: dto.phone ?? dto.email ?? '',

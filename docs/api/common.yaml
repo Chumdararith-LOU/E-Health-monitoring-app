@@ -16,7 +16,7 @@ schemas:
             description: i18n key the app translates, e.g. errors.forbidden
   Role:
     type: string
-    enum: [patient, caretaker, family, doctor, admin]
+    enum: [user, admin]
   AuthUser:
     type: object
     required: [id, role, name]

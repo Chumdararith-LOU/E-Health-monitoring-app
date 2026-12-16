@@ -21,7 +21,7 @@ Owner: Phayuk. Users, sign-in, roles, patient links, invite codes and doctor not
 
 | Route                             | Auth | Limit    | What                                                                 |
 | --------------------------------- | ---- | -------- | -------------------------------------------------------------------- |
-| `POST /auth/register`             | none | 5 / min  | Create an account, returns `{ token, user }`. Never creates admins   |
+| `POST /auth/register`             | none | 5 / min  | Create an account, returns `{ token, user }`. Always a `user`        |
 | `POST /auth/login`                | none | 10 / min | Email or phone plus password, returns `{ token, user }`              |
 | `GET /auth/me`                    | JWT  |          | The signed-in user                                                   |
 | `POST /auth/verify-email/send`    | JWT  | 5 / min  | Email a new verification code (register sends the first one)         |
@@ -47,3 +47,9 @@ Owner: Phayuk. Users, sign-in, roles, patient links, invite codes and doctor not
 - Demo users (phone only, no email) cannot use verify or reset.
 
 Error keys the apps must translate: `errors.invalid_credentials`, `errors.email_taken`, `errors.phone_taken`, `errors.too_many_requests`, `errors.invalid_code`, `errors.code_cooldown`, `errors.already_verified`, `errors.no_email`, `errors.mail_failed`, `errors.invalid_password`.
+
+## Roles and sharing
+
+- Two account roles: `user` and `admin`.
+- Who may see or log someone's data comes from `patient_links`, not from the role. `permission` is `read` or `write`.
+- Other modules use `canViewPatient` / `canWritePatient` from `index.ts` (or `requirePatientAccess` for viewing).

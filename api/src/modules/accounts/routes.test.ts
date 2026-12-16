@@ -28,7 +28,6 @@ afterAll(async () => {
 });
 
 const registerBody = {
-  role: 'patient',
   nameEn: 'Test Patient',
   email: 'Test.Patient@Example.com',
   phone: '099 111 222',
@@ -51,7 +50,7 @@ describe('POST /auth/register', () => {
     const res = await request(app).post('/api/v1/auth/register').send(registerBody);
     expect(res.status).toBe(201);
     expect(res.body.user).toMatchObject({
-      role: 'patient',
+      role: 'user',
       nameEn: 'Test Patient',
       nameKm: 'Test Patient',
       email: 'test.patient@example.com',
@@ -59,7 +58,7 @@ describe('POST /auth/register', () => {
     });
     expect(res.body.user).not.toHaveProperty('passwordHash');
     const me = await verifyToken(res.body.token);
-    expect(me).toMatchObject({ id: res.body.user.id, role: 'patient' });
+    expect(me).toMatchObject({ id: res.body.user.id, role: 'user' });
   });
 
   it('rejects a duplicate email and a duplicate phone written with other spacing', async () => {
@@ -82,9 +81,8 @@ describe('POST /auth/register', () => {
     expect(demo.status).toBe(409);
   });
 
-  it('rejects bad input: admin role, short password, bad email, no name, honeypot', async () => {
+  it('rejects bad input: short password, bad email, no name, honeypot', async () => {
     const bad = [
-      { ...registerBody, email: 'a1@example.com', phone: undefined, role: 'admin' },
       { ...registerBody, email: 'a2@example.com', phone: undefined, password: 'short' },
       { ...registerBody, email: 'not-an-email', phone: undefined },
       { ...registerBody, email: 'a3@example.com', phone: undefined, nameEn: undefined },
@@ -97,9 +95,16 @@ describe('POST /auth/register', () => {
     }
   });
 
+  it('never takes a role from the request', async () => {
+    const res = await request(app)
+      .post('/api/v1/auth/register')
+      .send({ ...registerBody, email: 'sneaky@example.com', phone: undefined, role: 'admin' });
+    expect(res.status).toBe(201);
+    expect(res.body.user.role).toBe('user');
+  });
+
   it('accepts an empty honeypot and a Khmer-only name', async () => {
     const res = await request(app).post('/api/v1/auth/register').send({
-      role: 'family',
       nameKm: 'សុខ វិបុល',
       email: 'khmer@example.com',
       password: 'correct-horse',
@@ -126,8 +131,8 @@ describe('POST /auth/login', () => {
         .post('/api/v1/auth/login')
         .send({ identifier, password: '123456' });
       expect(res.status).toBe(200);
-      expect(res.body.user).toMatchObject({ id: 'd1', role: 'doctor' });
-      expect(await verifyToken(res.body.token)).toMatchObject({ id: 'd1', role: 'doctor' });
+      expect(res.body.user).toMatchObject({ id: 'd1', role: 'user' });
+      expect(await verifyToken(res.body.token)).toMatchObject({ id: 'd1', role: 'user' });
     }
   });
 
@@ -202,14 +207,12 @@ const lastCodeFor = (email: string): string => {
 
 // Pretend the last code was issued 2 minutes ago, so the 1-minute cooldown is over.
 const skipCooldown = async () =>
-  await db
-    .update(authCodes)
-    .set({ createdAt: new Date(Date.now() - 120_000).toISOString() });
+  await db.update(authCodes).set({ createdAt: new Date(Date.now() - 120_000).toISOString() });
 
 async function registerFresh(email: string) {
   const res = await request(app)
     .post('/api/v1/auth/register')
-    .send({ role: 'patient', nameEn: 'Verify Me', email, password: 'correct-horse' });
+    .send({ nameEn: 'Verify Me', email, password: 'correct-horse' });
   expect(res.status).toBe(201);
   return { token: `Bearer ${res.body.token as string}`, user: res.body.user };
 }
@@ -290,9 +293,7 @@ describe('email verification', () => {
   it('rejects an expired code', async () => {
     const { token } = await registerFresh('new5@example.com');
     const code = lastCodeFor('new5@example.com');
-    await db
-      .update(authCodes)
-      .set({ expiresAt: new Date(Date.now() - 1000).toISOString() });
+    await db.update(authCodes).set({ expiresAt: new Date(Date.now() - 1000).toISOString() });
     const res = await request(app)
       .post('/api/v1/auth/verify-email/confirm')
       .set('Authorization', token)
@@ -447,9 +448,7 @@ describe('password reset', () => {
     const body = { email: 'reset5@example.com', code, newPassword: 'short' };
     expect((await reset(body)).status).toBe(400); // validation, code is not used up
 
-    await db
-      .update(authCodes)
-      .set({ expiresAt: new Date(Date.now() - 1000).toISOString() });
+    await db.update(authCodes).set({ expiresAt: new Date(Date.now() - 1000).toISOString() });
     const expired = await reset({ ...body, newPassword: 'long-enough-1' });
     expect(expired.status).toBe(400);
     expect(expired.body.error.code).toBe('invalid_code');

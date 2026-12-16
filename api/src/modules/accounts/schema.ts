@@ -9,7 +9,7 @@ export const users = pgTable(
   'users',
   {
     id: text('id').primaryKey().$defaultFn(newId),
-    role: text('role', { enum: ['patient', 'caretaker', 'family', 'doctor', 'admin'] }).notNull(),
+    role: text('role', { enum: ['user', 'admin'] }).notNull(),
     nameEn: text('name_en').notNull(),
     nameKm: text('name_km').notNull(),
     phone: text('phone').unique(),
@@ -36,8 +36,9 @@ export const patientLinks = pgTable(
     userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    relation: text('relation', { enum: ['doctor', 'caretaker', 'family'] }).notNull(),
     status: text('status', { enum: ['active', 'pending', 'revoked'] }).notNull().default('pending'),
+    // read: view records. write: also log readings for the owner (patientId).
+    permission: text('permission', { enum: ['read', 'write'] }).notNull().default('read'),
     initiatedByPatient: boolean('initiated_by_patient').notNull().default(false),
     createdAt: text('created_at').notNull().$defaultFn(nowIso),
     updatedAt: text('updated_at').notNull().$defaultFn(nowIso),

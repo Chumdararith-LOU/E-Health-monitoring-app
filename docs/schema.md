@@ -26,11 +26,13 @@ erDiagram
 
 | Table | Purpose | Key Columns |
 | --- | --- | --- |
-| `users` | All 5 roles (`patient`, `caretaker`, `family`, `doctor`, `admin`) | `id` (PK), `role`, `name_en`, `name_km`, `phone` (unique), `email` (unique), `password_hash`, `email_verified_at`, `preferred_lang`, `age`, `conditions_en`, `conditions_km`, `created_at`, `updated_at` |
-| `patient_links` | Controls who can view a patient (`canView`) | `id` (PK), `patient_id`, `user_id`, `relation`, `status` (`active`/`pending`/`revoked`), `initiated_by_patient`, `created_at`, `updated_at` |
+| `users` | Everyone who signs in; `role` is `user` or `admin` | `id` (PK), `role`, `name_en`, `name_km`, `phone` (unique), `email` (unique), `password_hash`, `email_verified_at`, `preferred_lang`, `age`, `conditions_en`, `conditions_km`, `created_at`, `updated_at` |
+| `patient_links` | Controls who can view a patient (`canView`) | `id` (PK), `patient_id` (owner), `user_id`, `permission` (`read`/`write`), `status` (`active`/`pending`/`revoked`), `initiated_by_patient`, `created_at`, `updated_at` |
 | `invite_codes` | 6-digit 24-hour invite codes (US-03) | `code` (PK), `patient_id`, `relation`, `expires_at`, `used_at`, `created_at` |
 | `doctor_notes` | Clinical notes on a patient's report (US-19) | `id` (PK), `patient_id`, `author_id`, `text`, `created_at`, `deleted_at` |
 | `auth_codes` | 6-digit email codes to verify email or reset password (US-01) | `id` (PK), `user_id`, `purpose`, `code_hash`, `attempts`, `expires_at`, `used_at`, `created_at` |
+
+An account is a `user` or an `admin`. A `patient_links` row shares the owner's data (`patient_id`) with another user (`user_id`), in that direction only: `read` views, `write` also logs readings for the owner. Other modules use `canViewPatient` / `canWritePatient` from `accounts/index.ts`.
 
 ### 2. `readings` (`api/src/modules/readings/schema.ts`)
 
