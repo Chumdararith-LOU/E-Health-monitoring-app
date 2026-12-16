@@ -42,3 +42,19 @@ e-health-monitoring-app.md
 
 
 docs/api/dist/
+
+# AWS & Terraform
+*.pem
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+override.tf
+override.tf.json
+infra/terraform/.build/
+
+# Draw.io temp backups
+*.drawio.bkp
+*.$*
