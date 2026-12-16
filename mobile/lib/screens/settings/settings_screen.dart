@@ -30,7 +30,7 @@ class SettingsScreen extends StatelessWidget {
     return AppScreen(children: [
       AppCard(children: [
         Gap(gap: Sp.md, children: [
-          const Icon(Mdi.accountCircle, size: 56, color: C.primary),
+          const Icon(Mdi.accountCircle, size: 36, color: C.textMuted),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               AppText(t('signedInAs'), variant: TextVariant.caption, color: C.textMuted),
@@ -46,7 +46,7 @@ class SettingsScreen extends StatelessWidget {
           label: t('language'),
           value: s.lang,
           onChanged: (v) => set(s.copyWith(lang: v)),
-          options: const [SegOption(Lang.km, 'ខ្មែរ'), SegOption(Lang.en, 'English')],
+          options: [SegOption(Lang.km, t('khmer')), SegOption(Lang.en, t('english'))],
         ),
         AppText(t('numerals'), variant: TextVariant.label, weight: W.semibold),
         Segmented<Numerals>(

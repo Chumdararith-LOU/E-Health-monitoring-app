@@ -15,14 +15,14 @@ Admin:   Users & roles · Tracked fields · Links · Readings support           
 ```
 
 - At most **two levels**. Breadcrumbs show the way back.
-- The **sidebar** on desktop becomes a **bottom bar** on phones, with the same items in the same order.
+- Doctors and admins use a desktop sidebar. On phones, doctors open a side menu and admins use the bottom bar.
 - Tabs, period and filters are kept in the URL (`?tab=readings&p=90`), so Back and Refresh work and a view can be bookmarked or shared.
 
 ## 2. Heuristics applied
 
 | Principle | Where |
 |---|---|
-| **Visibility of system status** | KPI tiles (need attention, recorded today X of Y, out-of-range, missed days); "Today" badge per patient; counts on filter chips and tabs; "Showing 1–15 of 27"; toast after every change |
+| **Visibility of system status** | Counts on filters and tabs, timestamps beside each patient, weekly totals below the table, "Showing 1–15 of 27"; toast after every change |
 | **Match with the real world** | Clinical units on every value; "Systolic / Diastolic" as doctors expect; Khmer dates, months and optional Khmer numerals |
 | **User control & freedom** | **Undo** for role change, delete, archive, link removal and admin edits; Esc closes dialogs; asks before discarding unsaved edits |
 | **Consistency** | One component per concept (Button, Field, Chip, Segmented, Tabs, Badge, Modal, Toast). The primary action is always top-right in the page header or bottom-right in a dialog. Destructive actions are red and say what they do ("Delete reading") |

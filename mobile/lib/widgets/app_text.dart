@@ -23,7 +23,7 @@ final _khmer = RegExp('[ក-៿᧠-᧿]');
 bool hasKhmer(String s) => _khmer.hasMatch(s);
 
 W _defaultWeight(TextVariant v) => switch (v) {
-      TextVariant.title || TextVariant.heading => W.bold,
+      TextVariant.title || TextVariant.heading => W.semibold,
       TextVariant.display => W.semibold,
       _ => W.regular,
     };

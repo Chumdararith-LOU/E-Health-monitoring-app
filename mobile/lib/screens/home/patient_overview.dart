@@ -17,6 +17,7 @@ import '../../data/types.dart';
 import '../../state/app_state.dart';
 import '../../widgets/widgets.dart';
 import '../history/reading_detail_screen.dart';
+import '../record/reading_form_screen.dart';
 import '../shell.dart';
 
 /// Today's status: the single most important thing on Home (FR-13 / US-14).
@@ -41,7 +42,7 @@ class TodayCard extends StatelessWidget {
     }
 
     Widget head(IconData icon, Color color, String text) => Gap(gap: Sp.md, children: [
-          Icon(icon, size: 40, color: color),
+          Icon(icon, size: 24, color: color),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               AppText('${t('todayStatus')} · ${i18n.date(DateTime.now())}', variant: TextVariant.caption, color: C.textMuted),
@@ -51,17 +52,17 @@ class TodayCard extends StatelessWidget {
         ]);
 
     if (recordedAt != null) {
-      return AppCard(tone: CardTone.ok, children: [
+      return AppCard(children: [
         head(Mdi.checkCircle, C.ok, t('recordedToday', {'time': i18n.time(recordedAt)})),
         if (recordable)
           AppButton(variant: BtnVariant.secondary, icon: Mdi.plus, label: t('addAnother'), onPressed: goRecord),
       ]);
     }
-    return AppCard(tone: CardTone.low, children: [
-      head(Mdi.clockAlertOutline, C.low, t('notRecordedToday')),
+    return AppCard(children: [
+      head(Mdi.clockAlertOutline, C.text, t('notRecordedToday')),
       if (recordable) ...[
-        AppText(t('notRecordedHint'), variant: TextVariant.label),
-        AppButton(icon: Mdi.plusCircle, label: t('recordNow'), onPressed: goRecord),
+        AppButton(icon: Mdi.plus, label: t('recordNow'), onPressed: goRecord),
+        AppText(t('notRecordedHint'), variant: TextVariant.caption, color: C.textMuted),
       ],
     ]);
   }
@@ -198,7 +199,7 @@ class _PatientOverviewState extends State<PatientOverview> {
                 ),
               ]),
             ),
-            Sparkline(values: values, width: 110),
+            if (MediaQuery.textScalerOf(context).scale(16) < 22) Sparkline(values: values, width: 88),
           ]),
         );
 
@@ -220,6 +221,10 @@ class _PatientOverviewState extends State<PatientOverview> {
                 StatusBadge(badgeOf(readingLevel(latest))),
               ]),
               ReadingBlock(latest),
+              if (hasToday && isSameDay(latest.takenAt, now) && st.canEditReading(latest))
+                ListRow(icon: Mdi.pencil, title: t('formEdit'),
+                  onTap: () => push(context, ReadingFormScreen(readingId: latest.id))),
+
             ],
           )
         else
@@ -231,9 +236,11 @@ class _PatientOverviewState extends State<PatientOverview> {
           semanticLabel: t('seeReport'),
           onTap: openReports,
           children: [
+            AppText(t('daysRecorded', {'n': days.where((day) => recorded.contains(dayKey(day))).length, 'total': 7}),
+                variant: TextVariant.label, weight: W.medium),
             // 7 day dots: filled = recorded, dashed = missed, amber ring = today not yet
             Semantics(
-              label: days.map((d) => '${i18n.dayName(d)} ${recorded.contains(dayKey(d)) ? '✓' : t('missed')}').join(', '),
+              label: days.map((d) => '${i18n.dayName(d)} ${recorded.contains(dayKey(d)) ? '✓' : isSameDay(d, now) ? t('notRecordedToday') : t('missed')}').join(', '),
               excludeSemantics: true,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -251,7 +258,7 @@ class _PatientOverviewState extends State<PatientOverview> {
             trendRow(
               '${t('bp')} · ${t('avg')}',
               sys.count > 0 ? '${i18n.n(sys.avg)}/${i18n.n(dia.avg)}' : '–',
-              null,
+              'mmHg',
               [for (final p in sysPoints) p.v],
             ),
             trendRow(
@@ -261,7 +268,7 @@ class _PatientOverviewState extends State<PatientOverview> {
               [for (final p in gluPoints) p.v],
             ),
             Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-              AppText(t('seeReport'), variant: TextVariant.label, weight: W.semibold, color: C.primary),
+              Flexible(child: AppText(t('seeReport'), variant: TextVariant.label, weight: W.semibold, color: C.primary)),
               const Icon(Mdi.chevronRight, size: 22, color: C.primary),
             ]),
           ],
@@ -311,11 +318,11 @@ class _DayDot extends StatelessWidget {
     } else {
       dot = const CustomPaint(size: Size(30, 30), painter: _DashedCircle());
     }
-    return Column(children: [
+    return Expanded(child: Column(children: [
       dot,
       const SizedBox(height: 4),
       AppText(label, variant: TextVariant.caption, color: isToday ? C.text : C.textMuted, weight: isToday ? W.bold : W.regular),
-    ]);
+    ]));
   }
 }
 

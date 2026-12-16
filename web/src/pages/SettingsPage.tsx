@@ -11,7 +11,7 @@ export function SettingsPage() {
   if (!user) return null;
 
   const row = (label: string, control: React.ReactNode) => (
-    <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 'var(--s3)' }}>
+    <div className="row-wrap setting-row">
       <span className="strong">{label}</span>
       {control}
     </div>
@@ -39,7 +39,7 @@ export function SettingsPage() {
             <h2>{t('language')}</h2>
             {row(
               t('language'),
-              <Segmented label={t('language')} value={s.lang} onChange={(lang) => setSettings({ lang })} options={[{ value: 'km', label: 'ខ្មែរ' }, { value: 'en', label: 'English' }]} />,
+              <Segmented label={t('language')} value={s.lang} onChange={(lang) => setSettings({ lang })} options={[{ value: 'km', label: t('khmer') }, { value: 'en', label: t('english') }]} />,
             )}
             {row(
               t('numerals'),

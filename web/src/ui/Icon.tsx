@@ -2,7 +2,7 @@ import * as mdi from '@mdi/js';
 
 /** Material Design Icons (same family as the mobile app). Decorative by default (aria-hidden). */
 export type IconName =
-  | 'heartPulse' | 'patients' | 'users' | 'fields' | 'link' | 'readings' | 'settings' | 'logout' | 'search'
+  | 'menu' | 'heartPulse' | 'patients' | 'users' | 'fields' | 'link' | 'readings' | 'settings' | 'logout' | 'search'
   | 'chevronRight' | 'chevronLeft' | 'up' | 'down' | 'normal' | 'highCircle' | 'lowCircle' | 'missed' | 'error'
   | 'alert' | 'info' | 'warning' | 'check' | 'close' | 'plus' | 'edit' | 'delete' | 'pdf' | 'note' | 'camera'
   | 'keyboard' | 'phone' | 'account' | 'doctor' | 'caretaker' | 'family' | 'table' | 'chart' | 'sortUp' | 'sortDown'
@@ -10,6 +10,7 @@ export type IconName =
   | 'restore' | 'calendar' | 'lock' | 'waiting' | 'checkCircle';
 
 const PATHS: Record<IconName, string> = {
+  menu: mdi.mdiMenu,
   heartPulse: mdi.mdiHeartPulse,
   patients: mdi.mdiAccountGroupOutline,
   users: mdi.mdiAccountKeyOutline,

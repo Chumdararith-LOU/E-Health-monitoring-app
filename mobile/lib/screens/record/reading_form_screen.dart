@@ -309,6 +309,20 @@ class _ReadingFormScreenState extends State<ReadingFormScreen> {
           right: AppText(unit, variant: TextVariant.caption, color: C.textMuted),
         );
 
+    final glucoseFirst = widget.prefill?.glucose != null || (e != null && !e.hasBp && e.glucose != null);
+    final glucoseFields = AppCard(children: [
+      AppText(t('m_glucose'), variant: TextVariant.heading),
+      AppText(t('glucoseUnit'), variant: TextVariant.label, color: C.textMuted),
+      Segmented<_Unit>(
+        label: t('glucoseUnit'),
+        value: _unit,
+        onChanged: (u) => setState(() => _unit = u),
+        options: [SegOption(_Unit.mgdl, t('unitMgdl')), SegOption(_Unit.mmol, t('unitMmol'))],
+      ),
+      numField('glucose', t('m_glucose'), t('mHint_glucose'), _unit == _Unit.mgdl ? 'mg/dL' : 'mmol/L',
+          decimals: _unit == _Unit.mmol),
+    ]);
+
     final title = e != null
         ? t('formEdit')
         : widget.method == EntryMethod.ocr
@@ -328,7 +342,7 @@ class _ReadingFormScreenState extends State<ReadingFormScreen> {
             AppButton(icon: Mdi.contentSave, label: t('saveReading'), onPressed: () => _save(c)),
           ],
           children: [
-            if (st.user?.role != Role.patient && patientUser != null)
+            if (patientUser != null && st.user?.role != Role.patient)
               Wrap(spacing: Sp.sm, children: [
                 AppText('${t('recordingFor')}:', color: C.textMuted),
                 AppText(i18n.name(patientUser), weight: W.semibold),
@@ -339,32 +353,28 @@ class _ReadingFormScreenState extends State<ReadingFormScreen> {
                 if (widget.method == EntryMethod.ocr && e == null)
                   AppBanner(icon: Mdi.eyeCheckOutline, text: t('formFromPhotoHint')),
               ]),
+            if (widget.method == EntryMethod.ocr && widget.prefill?.systolic != null)
+              AppBanner(kind: BannerKind.warning, text: t('bpDemoWarning')),
+            if (glucoseFirst) glucoseFields,
             AppCard(children: [
               Row(children: [
                 Expanded(child: AppText(t('bp'), variant: TextVariant.heading)),
                 const AppText('mmHg', variant: TextVariant.caption, color: C.textMuted),
               ]),
-              Gap(gap: Sp.md, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(child: numField('systolic', t('m_systolic'), t('mHint_systolic'), 'SYS')),
-                Expanded(child: numField('diastolic', t('m_diastolic'), t('mHint_diastolic'), 'DIA')),
-              ]),
-              Gap(gap: Sp.md, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(child: numField('pulse', t('m_pulse'), t('mHint_pulse'), 'bpm')),
-                const Expanded(child: SizedBox.shrink()),
-              ]),
+              LayoutBuilder(builder: (context, box) {
+                final fields = [
+                  numField('systolic', t('m_systolic'), t('mHint_systolic'), 'SYS'),
+                  numField('diastolic', t('m_diastolic'), t('mHint_diastolic'), 'DIA'),
+                ];
+                if (box.maxWidth < MediaQuery.textScalerOf(context).scale(300 * st.settings.textScale)) {
+                  return Column(children: gapped(fields, Sp.md));
+                }
+                return Gap(gap: Sp.md, crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [for (final field in fields) Expanded(child: field)]);
+              }),
+              numField('pulse', t('m_pulse'), t('mHint_pulse'), 'bpm'),
             ]),
-            AppCard(children: [
-              AppText(t('m_glucose'), variant: TextVariant.heading),
-              AppText(t('glucoseUnit'), variant: TextVariant.label, color: C.textMuted),
-              Segmented<_Unit>(
-                label: t('glucoseUnit'),
-                value: _unit,
-                onChanged: (u) => setState(() => _unit = u),
-                options: [SegOption(_Unit.mgdl, t('unitMgdl')), SegOption(_Unit.mmol, t('unitMmol'))],
-              ),
-              numField('glucose', t('m_glucose'), t('mHint_glucose'), _unit == _Unit.mgdl ? 'mg/dL' : 'mmol/L',
-                  decimals: _unit == _Unit.mmol),
-            ]),
+            if (!glucoseFirst) glucoseFields,
             if (_fields.isNotEmpty)
               AppCard(children: [
                 AppText(t('extraFields'), variant: TextVariant.heading),

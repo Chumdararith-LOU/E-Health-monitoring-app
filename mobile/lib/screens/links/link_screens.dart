@@ -68,26 +68,21 @@ class CareTeamScreen extends StatelessWidget {
             ),
           ],
           children: [
-            SectionTitle(t('linkedPatients')),
             if (mine.isEmpty)
-              EmptyState(icon: Mdi.accountMultiplePlusOutline, title: t('noLinkedPatients'), body: t('noLinkedPatientsHint')),
-            for (final l in mine)
+              EmptyState(icon: Mdi.accountMultiplePlusOutline, title: t('noLinkedPatients'), body: t('noLinkedPatientsHint'))
+            else
               AppCard(children: [
-                Gap(children: [
-                  const Icon(Mdi.accountCircle, size: 36, color: C.primary),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      AppText(i18n.name(st.userById(l.patientId)), weight: W.semibold),
-                      AppText(
-                        l.status == LinkStatus.active
-                            ? t('linkedSince', {'date': i18n.dateShort(l.createdAt)})
-                            : t('pendingPatient'),
-                        variant: TextVariant.caption,
-                        color: l.status == LinkStatus.active ? C.textMuted : C.low,
-                      ),
-                    ]),
+                for (final link in mine) ...[
+                  if (link != mine.first) const AppDivider(),
+                  ListRow(
+                    icon: link.status == LinkStatus.active ? Mdi.accountCircle : Mdi.timerSand,
+                    iconColor: link.status == LinkStatus.active ? C.textMuted : C.low,
+                    title: i18n.name(st.userById(link.patientId)),
+                    subtitle: link.status == LinkStatus.active
+                        ? t('linkedSince', {'date': i18n.dateShort(link.createdAt)})
+                        : t('pendingPatient'),
                   ),
-                ]),
+                ],
               ]),
           ],
         ),

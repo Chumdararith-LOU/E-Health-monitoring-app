@@ -38,7 +38,7 @@ class StatusBadge extends StatelessWidget {
       excludeSemantics: true,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: Sp.sm, vertical: 2),
-        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(R.sm)),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -64,13 +64,13 @@ class FlagPill extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: Sp.sm, vertical: 2),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(R.sm)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, size: 16, color: fg),
           const SizedBox(width: 4),
-          AppText(text, variant: TextVariant.caption, weight: W.semibold, color: fg),
+          Flexible(child: AppText(text, variant: TextVariant.caption, weight: W.semibold, color: fg)),
         ],
       ),
     );
@@ -100,7 +100,7 @@ class Segmented<T> extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: C.surface,
-          border: Border.all(color: C.primary, width: 1.5),
+          border: Border.all(color: C.borderStrong),
           borderRadius: BorderRadius.circular(R.md),
         ),
         child: IntrinsicHeight(
@@ -136,14 +136,14 @@ class Segmented<T> extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: Touch.compact),
           padding: const EdgeInsets.symmetric(horizontal: Sp.xs),
           decoration: BoxDecoration(
-            color: on ? C.primary : null,
+            color: on ? C.primarySoft : null,
             border: last ? null : const Border(right: BorderSide(color: C.border)),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              if (on && options.length <= 3) ...[
-                const Icon(Mdi.check, size: 18, color: C.onPrimary),
+              if (on && options.length == 2) ...[
+                const Icon(Mdi.check, size: 16, color: C.primary),
                 const SizedBox(width: 4),
               ],
               Flexible(
@@ -151,9 +151,8 @@ class Segmented<T> extends StatelessWidget {
                   o.label,
                   variant: TextVariant.label,
                   weight: on ? W.semibold : W.medium,
-                  color: on ? C.onPrimary : C.text,
+                  color: on ? C.primary : C.text,
                   align: TextAlign.center,
-                  maxLines: 2,
                 ),
               ),
             ],
@@ -184,11 +183,11 @@ class AppChip extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Container(
-          constraints: const BoxConstraints(minHeight: Touch.compact - 4),
+          constraints: const BoxConstraints(minHeight: Touch.compact),
           padding: const EdgeInsets.symmetric(horizontal: Sp.md),
           decoration: BoxDecoration(
             color: selected ? C.primarySoft : C.surface,
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: BorderRadius.circular(R.sm),
             border: Border.all(color: selected ? C.primary : C.borderStrong, width: 1.5),
           ),
           child: Row(
@@ -198,7 +197,7 @@ class AppChip extends StatelessWidget {
                 Icon(lead, size: 18, color: selected ? C.primary : C.textMuted),
                 const SizedBox(width: 4),
               ],
-              AppText(label, variant: TextVariant.label, weight: W.medium, color: selected ? C.primary : C.text),
+              Flexible(child: AppText(label, variant: TextVariant.label, weight: W.medium, color: selected ? C.primary : C.text)),
             ],
           ),
         ),
@@ -302,7 +301,7 @@ class _AppFieldState extends State<AppField> {
     final style = appStyle(
       context,
       sample,
-      size: widget.large ? 32 : TextVariant.body.size,
+      variant: widget.large ? TextVariant.display : TextVariant.body,
       weight: widget.large ? W.semibold : W.regular,
     ).copyWith(letterSpacing: widget.letterSpacing, height: widget.multiline ? null : 1.2);
 

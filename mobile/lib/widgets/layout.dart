@@ -27,6 +27,10 @@ class AppScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final inset = MediaQuery.paddingOf(context).bottom;
+    final side = ((MediaQuery.sizeOf(context).width - 780) / 2).clamp(Sp.lg, double.infinity);
+    // Let actions scroll with the form when a keyboard or large type leaves little room.
+    final inline = MediaQuery.sizeOf(context).height - MediaQuery.viewInsetsOf(context).bottom < 480 ||
+        MediaQuery.textScalerOf(context).scale(16) > 24;
     return ColoredBox(
       color: C.bg,
       child: Column(
@@ -35,15 +39,15 @@ class AppScreen extends StatelessWidget {
             child: ListView(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: padded
-                  ? const EdgeInsets.fromLTRB(Sp.lg, Sp.lg, Sp.lg, Sp.xxl)
+                  ? EdgeInsets.fromLTRB(side, Sp.lg, side, Sp.xxl)
                   : const EdgeInsets.only(bottom: Sp.xxl),
-              children: gapped(children),
+              children: gapped([...children, if (inline) ...footer]),
             ),
           ),
-          if (footer.isNotEmpty)
+          if (!inline && footer.isNotEmpty)
             Container(
               width: double.infinity,
-              padding: EdgeInsets.fromLTRB(Sp.lg, Sp.md, Sp.lg, inset > Sp.md ? inset : Sp.md),
+              padding: EdgeInsets.fromLTRB(side, Sp.md, side, inset > Sp.md ? inset : Sp.md),
               decoration: const BoxDecoration(
                 color: C.surface,
                 border: Border(top: BorderSide(color: C.border)),
@@ -203,7 +207,7 @@ class ListRow extends StatelessWidget {
         child: Gap(
           gap: Sp.md,
           children: [
-            if (icon != null) Icon(icon, size: 26, color: iconColor ?? (danger ? C.danger : C.primary)),
+            if (icon != null) Icon(icon, size: 23, color: iconColor ?? (danger ? C.danger : C.textMuted)),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -214,7 +218,7 @@ class ListRow extends StatelessWidget {
               ),
             ),
             if (right != null) right!,
-            if (onTap != null && right == null) const Icon(Mdi.chevronRight, size: 26, color: C.textMuted),
+            if (onTap != null && right == null) const Icon(Mdi.chevronRight, size: 21, color: C.textMuted),
           ],
         ),
       ),

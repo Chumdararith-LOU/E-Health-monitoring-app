@@ -134,11 +134,16 @@ class _LineChartState extends State<LineChart> {
             border: band ? Border.all(color: C.borderStrong) : null,
           ),
         );
-    Widget legendItem(Widget sw, String label) =>
-        Row(mainAxisSize: MainAxisSize.min, children: [
+    Widget lineKey(ChartSeries series) => series.key == 'dia'
+        ? Row(mainAxisSize: MainAxisSize.min, children: [
+            for (var i = 0; i < 2; i++)
+              Container(width: 7, height: 3, margin: const EdgeInsets.only(right: 3), color: series.color),
+          ])
+        : swatch(series.color);
+    Widget legendItem(Widget sw, String label) => Row(mainAxisSize: MainAxisSize.min, children: [
           sw,
           const SizedBox(width: 6),
-          AppText(label, variant: TextVariant.caption),
+          Flexible(child: AppText(label, variant: TextVariant.caption)),
         ]);
 
     return Column(
@@ -147,7 +152,8 @@ class _LineChartState extends State<LineChart> {
         Padding(
           padding: const EdgeInsets.only(bottom: Sp.sm),
           child: Wrap(spacing: Sp.md, runSpacing: Sp.xs, children: [
-            for (final s in widget.series) legendItem(swatch(s.color), s.label),
+            if (widget.series.length > 1)
+              for (final s in widget.series) legendItem(lineKey(s), s.label),
             if (widget.series.any((s) => s.band != null))
               legendItem(swatch(C.band, band: true), i18n.t('normalRange')),
           ]),
@@ -200,7 +206,7 @@ class _LineChartState extends State<LineChart> {
                           variant: TextVariant.label, weight: W.semibold),
                       for (final (s, p) in selPoints)
                         Row(children: [
-                          swatch(s.color),
+                          lineKey(s),
                           const SizedBox(width: 6),
                           Flexible(
                             child: Text.rich(
@@ -359,8 +365,16 @@ class _ChartPainter extends CustomPainter {
         final p = s.points[i];
         i == 0 ? path.moveTo(x(p.t), y(p.v)) : path.lineTo(x(p.t), y(p.v));
       }
+      final stroke = Path();
+      if (s.key == 'dia') {
+        for (final metric in path.computeMetrics()) {
+          for (double start = 0; start < metric.length; start += 10) {
+            stroke.addPath(metric.extractPath(start, start + 6), Offset.zero);
+          }
+        }
+      }
       canvas.drawPath(
-        path,
+        s.key == 'dia' ? stroke : path,
         Paint()
           ..color = s.color
           ..strokeWidth = 2

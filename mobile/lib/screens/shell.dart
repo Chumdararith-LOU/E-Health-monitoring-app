@@ -1,4 +1,4 @@
-// App frame: header + role-based bottom tabs, and the navigation helpers
+// App frame: header, role-based navigation and navigation helpers
 // every screen uses. Tabs depend on the role, but their order and icons never
 // change (consistency).
 
@@ -28,9 +28,10 @@ void goToTab(BuildContext context, AppTab tab) {
 
 /// White header with a left-aligned title, like the design's native stack header.
 class AppHeader extends StatelessWidget implements PreferredSizeWidget {
-  const AppHeader({super.key, required this.title, this.showBack = false});
+  const AppHeader({super.key, required this.title, this.showBack = false, this.showMenu = false});
   final String title;
   final bool showBack;
+  final bool showMenu;
 
   @override
   Size get preferredSize => const Size.fromHeight(64);
@@ -40,21 +41,27 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
     final scale = AppScope.of(context).settings.textScale;
     return AppBar(
       toolbarHeight: 64,
+      actions: [
+        Padding(
+          padding: const EdgeInsets.only(right: Sp.lg),
+          child: AppText(AppScope.of(context).i18n.t('demo'), variant: TextVariant.caption, color: C.textMuted),
+        ),
+      ],
       backgroundColor: C.surface,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
       systemOverlayStyle: SystemUiOverlayStyle.dark,
-      automaticallyImplyLeading: false,
+      automaticallyImplyLeading: showMenu,
       leading: showBack ? const BackButton(color: C.primary) : null,
-      titleSpacing: showBack ? 0 : Sp.lg,
+      titleSpacing: showBack || showMenu ? 0 : Sp.lg,
       title: Semantics(
         header: true,
         child: Text(
           title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: appStyle(context, title, size: 20 * math.min(scale, 1.15) / scale, weight: W.semibold),
+          style: appStyle(context, title, size: TextVariant.heading.size * math.min(scale, 1.15) / scale, weight: W.semibold),
         ),
       ),
       shape: const Border(bottom: BorderSide(color: C.border)),
@@ -78,8 +85,15 @@ class StackPage extends StatelessWidget {
   }
 }
 
-class Shell extends StatelessWidget {
+class Shell extends StatefulWidget {
   const Shell({super.key});
+
+  @override
+  State<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<Shell> {
+  bool _drawerOpen = false;
 
   @override
   Widget build(BuildContext context) {
@@ -111,24 +125,83 @@ class Shell extends StatelessWidget {
           AppTab.settings => const SettingsScreen(),
         };
 
+    final wide = MediaQuery.sizeOf(context).width >= 720;
+    final useDrawer = user.role == Role.doctor && !wide;
+    final pages = IndexedStack(
+      index: tabs.indexOf(current),
+      children: [
+        for (final t in tabs)
+          TickerMode(
+            enabled: t == current,
+            child: KeyedSubtree(key: ValueKey('${user.id}-${t.name}'), child: page(t)),
+          ),
+      ],
+    );
     return PopScope(
-      // Android back on another tab returns to Home first.
-      canPop: current == AppTab.home,
+      // Give the drawer the first Back press before returning to the patient list.
+      canPop: current == AppTab.home || (useDrawer && _drawerOpen),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) st.setTab(AppTab.home);
       },
       child: Scaffold(
         backgroundColor: C.bg,
-        appBar: AppHeader(title: title(current)),
-        body: IndexedStack(
-          index: tabs.indexOf(current),
-          children: [
-            for (final t in tabs)
-              TickerMode(
-                  enabled: t == current, child: KeyedSubtree(key: ValueKey('${user.id}-${t.name}'), child: page(t))),
-          ],
-        ),
-        bottomNavigationBar: _TabBar(tabs: tabs, current: current, label: label, onTap: st.setTab),
+        appBar: AppHeader(title: title(current), showMenu: useDrawer),
+        onDrawerChanged: (open) => setState(() => _drawerOpen = open),
+        drawer: useDrawer
+            ? Drawer(
+                backgroundColor: C.surface,
+                shape: const RoundedRectangleBorder(),
+                child: SafeArea(
+                  child: ListView(
+                    padding: const EdgeInsets.symmetric(vertical: Sp.md, horizontal: Sp.sm),
+                    children: [
+                      ListTile(
+                        title: AppText(i18n.name(user), weight: W.semibold),
+                        trailing: const CloseButton(color: C.textMuted),
+                      ),
+                      const AppDivider(),
+                      const SizedBox(height: Sp.md),
+                      for (final tab in tabs)
+                        ListTile(
+                          selected: tab == current,
+                          selectedTileColor: C.primarySoft,
+                          leading: Icon(tab == current ? _tabIcons[tab]!.$1 : _tabIcons[tab]!.$2,
+                              color: tab == current ? C.primary : C.textMuted),
+                          title: AppText(label(tab),
+                              variant: TextVariant.body,
+                              weight: tab == current ? W.semibold : W.medium,
+                              color: tab == current ? C.primary : C.text),
+                          onTap: () {
+                            Navigator.pop(context);
+                            st.setTab(tab);
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              )
+            : null,
+        body: Row(children: [
+          if (wide)
+            NavigationRail(
+              selectedIndex: tabs.indexOf(current),
+              onDestinationSelected: (index) => st.setTab(tabs[index]),
+              labelType: NavigationRailLabelType.all,
+              scrollable: true,
+              backgroundColor: C.surface,
+              indicatorColor: C.primarySoft,
+              destinations: [
+                for (final tab in tabs)
+                  NavigationRailDestination(
+                    icon: Icon(_tabIcons[tab]!.$2),
+                    selectedIcon: Icon(_tabIcons[tab]!.$1, color: C.primary),
+                    label: AppText(label(tab), variant: TextVariant.caption),
+                  ),
+              ],
+            ),
+          Expanded(child: pages),
+        ]),
+        bottomNavigationBar: wide || useDrawer ? null : _TabBar(tabs: tabs, current: current, label: label, onTap: st.setTab),
       ),
     );
   }
@@ -181,19 +254,22 @@ class _TabBar extends StatelessWidget {
                             if (!on) HapticFeedback.selectionClick();
                             onTap(t);
                           },
-                          child: Padding(
-                            padding: const EdgeInsets.only(top: 6, bottom: 4),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              border: Border(top: BorderSide(width: 3, color: on ? C.primary : Colors.transparent)),
+                            ),
+                            padding: const EdgeInsets.only(top: 6, bottom: 6),
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Icon(on ? _tabIcons[t]!.$1 : _tabIcons[t]!.$2,
-                                    size: t == AppTab.record ? 30 : 26, color: color),
+                                    size: 24, color: color),
                                 Text(
                                   text,
-                                  maxLines: 1,
+                                  textAlign: TextAlign.center,
+                                  maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  style: appStyle(context, text, size: 12.5, weight: W.medium, color: color)
-                                      .copyWith(fontSize: 12.5, height: 1.4),
+                                  style: appStyle(context, text, size: 12.5, weight: on ? W.semibold : W.medium, color: color),
                                 ),
                               ],
                             ),

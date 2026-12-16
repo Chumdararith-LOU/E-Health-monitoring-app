@@ -4,7 +4,7 @@ import { fromKhmerDigits } from '../../i18n';
 import { useApp } from '../../store/AppStore';
 import { useFeedback } from '../../ui/Feedback';
 import { Icon } from '../../ui/Icon';
-import { Avatar, Card, Chip, Empty, PageHeader } from '../../ui/Kit';
+import { Avatar, Button, Card, Chip, Empty, PageHeader } from '../../ui/Kit';
 
 const ROLES: Role[] = ['patient', 'caretaker', 'family', 'doctor', 'admin'];
 
@@ -15,6 +15,7 @@ export function UsersPage() {
   const { t } = i18n;
   const [q, setQ] = useState('');
   const [role, setRole] = useState<Role | 'all'>('all');
+  const [editing, setEditing] = useState<string | null>(null);
   const users = state.data.users;
   const query = fromKhmerDigits(q).trim().toLowerCase();
   const list = users
@@ -89,21 +90,29 @@ export function UsersPage() {
                       </td>
                       <td data-label={t('colPhone')} style={{ fontVariantNumeric: 'tabular-nums' }}>{u.phone}</td>
                       <td data-label={t('colRole')}>
-                        <select
-                          className="select"
-                          style={{ maxWidth: '14rem' }}
-                          value={u.role}
-                          disabled={self}
-                          aria-label={`${t('colRole')}: ${i18n.name(u)}`}
-                          title={self ? t('cannotChangeOwn') : undefined}
-                          onChange={(e) => change(u.id, e.target.value as Role)}
-                        >
-                          {ROLES.map((r) => (
-                            <option key={r} value={r}>
-                              {i18n.role(r)}
-                            </option>
-                          ))}
-                        </select>
+                        {editing === u.id && !self ? (
+                          <select
+                            autoFocus
+                            onBlur={() => setEditing(null)}
+                            onKeyDown={(e) => { if (e.key === 'Escape') setEditing(null); }}
+                            className="select"
+                            style={{ maxWidth: '14rem' }}
+                            value={u.role}
+                            aria-label={`${t('colRole')}: ${i18n.name(u)}`}
+                            onChange={(e) => { setEditing(null); void change(u.id, e.target.value as Role); }}
+                          >
+                            {ROLES.map((r) => (
+                              <option key={r} value={r}>
+                                {i18n.role(r)}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <div className="role-value">
+                            {i18n.role(u.role)}
+                            {!self && <Button small variant="ghost" aria-label={t('changeRoleTitle', { name: i18n.name(u) })} onClick={() => setEditing(u.id)}>{t('changeRole')}</Button>}
+                          </div>
+                        )}
                         {self ? <div className="cell-sub">{t('cannotChangeOwn')}</div> : null}
                       </td>
                       <td data-label={t('colLinks')} className="num">{i18n.num(linkCount(u.id))}</td>

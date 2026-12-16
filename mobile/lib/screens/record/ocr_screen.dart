@@ -29,7 +29,8 @@ enum OcrDevice { bp, glucose }
 enum _Phase { intro, reading, failed }
 
 class OcrScreen extends StatefulWidget {
-  const OcrScreen({super.key, required this.device});
+  const OcrScreen({super.key, required this.device, required this.patientId});
+  final String patientId;
   final OcrDevice device;
 
   @override
@@ -58,12 +59,11 @@ class _OcrScreenState extends State<OcrScreen> {
   }
 
   void _goToForm(Prefill prefill) {
-    final patient = AppScope.read(context).patient;
     Navigator.of(context).pushReplacement(MaterialPageRoute(
       builder: (_) => ReadingFormScreen(
         method: EntryMethod.ocr,
         prefill: prefill,
-        patientId: patient?.id,
+        patientId: widget.patientId,
       ),
     ));
   }
@@ -135,7 +135,7 @@ class _OcrScreenState extends State<OcrScreen> {
         return;
       }
       final st = AppScope.read(context);
-      final patient = st.patient;
+      final patient = st.userById(widget.patientId);
       Prefill prefill;
       if (uri == 'demo:bp') {
         prefill = const Prefill(systolic: 132, diastolic: 84, pulse: 72);
@@ -180,19 +180,24 @@ class _OcrScreenState extends State<OcrScreen> {
   }
 
   void _typeInstead() {
-    final patient = AppScope.read(context).patient;
     final photo = _photo;
     Navigator.of(context).pushReplacement(MaterialPageRoute(
       builder: (_) => ReadingFormScreen(
         prefill: photo == null ? null : const Prefill().withPhoto(photo),
-        patientId: patient?.id,
+        patientId: widget.patientId,
       ),
     ));
   }
 
   @override
   Widget build(BuildContext context) {
-    final t = AppScope.of(context).i18n.t;
+    final st = AppScope.of(context);
+    final t = st.i18n.t;
+    final patient = st.userById(widget.patientId);
+    final identity = [
+      if (patient != null && st.user?.id != widget.patientId)
+        AppText('${t('recordingFor')} · ${st.i18n.name(patient)}', weight: W.semibold),
+    ];
     final title = widget.device == OcrDevice.bp ? t('ocrTitleBp') : t('ocrTitleGlu');
     final photo = _photo;
 
@@ -200,11 +205,12 @@ class _OcrScreenState extends State<OcrScreen> {
       return StackPage(
         title: title,
         child: AppScreen(children: [
+          ...identity,
           AppPhoto(uri: photo, height: 300, radius: R.lg, label: t('photo')),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             const SizedBox(width: 32, height: 32, child: CircularProgressIndicator(color: C.primary)),
             const SizedBox(width: Sp.md),
-            Semantics(liveRegion: true, child: AppText(t('reading'), variant: TextVariant.heading)),
+            Flexible(child: Semantics(liveRegion: true, child: AppText(t('reading'), variant: TextVariant.heading))),
           ]),
         ]),
       );
@@ -224,6 +230,7 @@ class _OcrScreenState extends State<OcrScreen> {
             ),
           ],
           children: [
+            ...identity,
             AppPhoto(uri: photo, height: 300, radius: R.lg, label: t('photo')),
             AppCard(tone: CardTone.low, children: [
               Gap(children: [
@@ -248,6 +255,8 @@ class _OcrScreenState extends State<OcrScreen> {
           AppButton(variant: BtnVariant.secondary, icon: Mdi.keyboardOutline, label: t('typeInstead'), onPressed: _typeInstead),
         ],
         children: [
+          ...identity,
+          if (widget.device == OcrDevice.bp) AppBanner(kind: BannerKind.warning, text: t('bpDemoWarning')),
           if (_denied) AppBanner(kind: BannerKind.warning, text: t('cameraDenied')),
           AppCard(children: [
             AppText(t('ocrHowTo'), variant: TextVariant.heading),

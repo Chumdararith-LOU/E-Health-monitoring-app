@@ -74,17 +74,15 @@ class _HistoryScreenState extends State<HistoryScreen> {
               ),
             ]),
           ),
-          Gap(children: [
+          Wrap(spacing: Sp.sm, alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
             AppChip(
               icon: Mdi.alertOutline,
               label: t('onlyFlagged'),
               selected: _onlyFlagged,
               onTap: () => setState(() => _onlyFlagged = !_onlyFlagged),
             ),
-            Expanded(
-              child: AppText(t('readingsCount', {'n': list.length}),
-                  variant: TextVariant.caption, color: C.textMuted, align: TextAlign.right),
-            ),
+            AppText(t('readingsCount', {'n': list.length}),
+                variant: TextVariant.caption, color: C.textMuted, align: TextAlign.right),
           ]),
         ], Sp.md),
       ),

@@ -4,6 +4,8 @@
  */
 export const sharedKm = {
   appName: 'អេ-សុខភាព',
+  khmer: 'ខ្មែរ',
+  english: 'English',
   webTagline: 'ផ្ទាំងសម្រាប់គ្លីនិក និងអ្នកគ្រប់គ្រង',
 
   // common
@@ -78,7 +80,7 @@ export const sharedKm = {
   ranges: 'កម្រិតធម្មតាដែលប្រើសម្រាប់សម្គាល់',
   rangesHint: 'តម្លៃយោងតាមស្តង់ដារ WHO / ADA សម្រាប់សម្គាល់ការព្រមាន (មិនជំនួសការពិគ្រោះជាមួយវេជ្ជបណ្ឌិតទេ)។',
   aboutDemo: 'អំពីកម្មវិធីសាកល្បងនេះ',
-  aboutDemoBody: 'មានតែផ្នែកខាងមុខ។ ទិន្នន័យទាំងអស់ជាទិន្នន័យសាកល្បង រក្សាទុកក្នុងកម្មវិធីរុករកនេះ។ គ្មានអ្វីត្រូវបានផ្ញើទៅម៉ាស៊ីនមេទេ។',
+  aboutDemoBody: 'កម្មវិធីនេះអាចបង្ហាញទិន្នន័យសាកល្បង។ សូមកុំបញ្ចូលទិន្នន័យអ្នកជំងឺពិតប្រាកដ។',
   resetDemo: 'កំណត់ទិន្នន័យសាកល្បងឡើងវិញ',
   resetConfirmTitle: 'កំណត់ទិន្នន័យសាកល្បងទាំងអស់ឡើងវិញ?',
   resetConfirmBody: 'លទ្ធផល តួនាទី ការភ្ជាប់ ប្រអប់ និងកំណត់ចំណាំ នឹងត្រឡប់ទៅទិន្នន័យដើមវិញ។',
@@ -97,6 +99,8 @@ export const sharedKm = {
 
 export const sharedEn: Record<keyof typeof sharedKm, string> = {
   appName: 'E-Health',
+  khmer: 'ខ្មែរ',
+  english: 'English',
   webTagline: 'Clinic & admin portal',
 
   // common
@@ -171,7 +175,7 @@ export const sharedEn: Record<keyof typeof sharedKm, string> = {
   ranges: 'Normal ranges used for flags',
   rangesHint: 'Reference ranges based on WHO / ADA guidelines for flagging (not a substitute for medical advice).',
   aboutDemo: 'About this demo',
-  aboutDemoBody: 'Front-end only. All data is made up and kept in this browser. Nothing is sent to a server.',
+  aboutDemoBody: 'This app can display sample data. Do not enter real patient information.',
   resetDemo: 'Reset demo data',
   resetConfirmTitle: 'Reset all demo data?',
   resetConfirmBody: 'Readings, roles, links, fields and notes go back to the original demo data.',

@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useMemo, useState, type RefObject } from 'react';
+import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import { isSameDay } from '../data/dates';
 import { inRange, lastNDays, summarize } from '../data/stats';
 import { fromKhmerDigits } from '../i18n';
@@ -10,15 +10,28 @@ import { Badge, Banner, Card, Chip, Empty, PageHeader, StatusBadge, Value } from
 
 type Filter = 'all' | 'attention' | 'notToday';
 type SortKey = 'attention' | 'name' | 'latest';
+export interface PatientListState {
+  q: string;
+  filter: Filter;
+  sort: { key: SortKey; dir: 1 | -1 };
+  focusedId: string | null;
+  scroll: number;
+}
 
 /** FR-12 / US-12: linked patients with latest reading, 7-day average and flags; patients who need attention first. */
 export function DashboardPage() {
   const { i18n, patients, readingsOf } = useApp();
   const { t } = i18n;
   const nav = useNavigate();
-  const [q, setQ] = useState('');
-  const [filter, setFilter] = useState<Filter>('all');
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'attention', dir: -1 });
+  // Keep patient searches in the signed-in shell, out of URLs and persistent storage.
+  const saved = useOutletContext<RefObject<PatientListState | null>>();
+  const [q, setQ] = useState(saved.current?.q ?? '');
+  const [filter, setFilter] = useState<Filter>(saved.current?.filter ?? 'all');
+  const [sort, setSort] = useState<PatientListState['sort']>(saved.current?.sort ?? { key: 'attention', dir: -1 });
+  const remember = (id: string) => {
+    saved.current = { q, filter, sort, scroll: window.scrollY, focusedId: `patient-${id}` };
+  };
+  const missing = <span className="muted" aria-label={t('noData')}>–</span>;
 
   const rows = useMemo(
     () =>
@@ -64,45 +77,16 @@ export function DashboardPage() {
 
   return (
     <>
-      <PageHeader title={t('dashTitle')} subtitle={t('dashSubtitle', { date: i18n.date(new Date()) })} />
-
-      <div className="kpis" role="list">
-        <div className={`kpi${counts.attention ? ' alert' : ''}`} role="listitem">
-          <span className="kpi-label">
-            <Icon name="alert" size={18} />
-            {t('kpiAttention')}
-          </span>
-          <span className="kpi-value">{i18n.num(counts.attention)}</span>
-        </div>
-        <div className="kpi" role="listitem">
-          <span className="kpi-label">
-            <Icon name="checkCircle" size={18} />
-            {t('kpiRecordedToday')}
-          </span>
-          <span className="kpi-value">{t('kpiOf', { n: rows.length - counts.notToday, total: rows.length })}</span>
-        </div>
-        <div className="kpi" role="listitem">
-          <span className="kpi-label">
-            <Icon name="highCircle" size={18} />
-            {t('kpiOutOfRange7')}
-          </span>
-          <span className="kpi-value">{i18n.num(out7)}</span>
-        </div>
-        <div className="kpi" role="listitem">
-          <span className="kpi-label">
-            <Icon name="missed" size={18} />
-            {t('kpiMissed7')}
-          </span>
-          <span className="kpi-value">{i18n.num(missed7)}</span>
-        </div>
-      </div>
-
-      <Card className="card-tight">
-        <div className="toolbar" style={{ padding: 'var(--s4)' }}>
+      <PageHeader title={t('dashTitle')} subtitle={t('dashSubtitle', { date: i18n.date(new Date()) })}
+        actions={
           <div className="search">
             <Icon name="search" />
             <input className="input" type="search" placeholder={t('searchPatients')} aria-label={t('searchPatients')} value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
+        }
+      />
+      <Card className="card-tight queue">
+        <div className="toolbar">
           <div className="row-wrap" role="group" aria-label={t('colFlags')}>
             <Chip pressed={filter === 'all'} onClick={() => setFilter('all')} count={i18n.num(counts.all)}>
               {t('all')}
@@ -137,10 +121,14 @@ export function DashboardPage() {
               <thead>
                 <tr>
                   {sortHeader('name', t('colPatient'))}
-                  <th scope="col">{t('colToday')}</th>
                   {sortHeader('latest', t('colLatest'))}
-                  <th scope="col">{t('colAvg7')}</th>
-                  <th scope="col">{t('colTrend')}</th>
+                  {([['bp', 'mmHg'], ['m_glucose', 'mg/dL']] as const).map(([key, unit]) => (
+                    <th key={key} scope="col" className="num">
+                      {t(key)} <span className="cell-sub">({unit})</span>
+                      <div className="cell-sub">{t('colAvg7')}</div>
+                    </th>
+                  ))}
+                  <th scope="col" className="hide-sm trend">{t('colTrend')}</th>
                   {sortHeader('attention', t('colFlags'))}
                   <th scope="col">
                     <span className="sr-only">{t('actions')}</span>
@@ -148,70 +136,48 @@ export function DashboardPage() {
                 </tr>
               </thead>
               <tbody>
-                {visible.map(({ p, s, today, trend }) => (
-                  <tr key={p.id} className="clickable" onClick={() => nav(`/patients/${p.id}`)}>
+                {visible.map(({ p, s, trend }) => (
+                  <tr key={p.id} className="clickable" onClick={() => { remember(p.id); nav(`/patients/${p.id}`); }}>
                     <td data-label={t('colPatient')}>
-                      <Link className="row-link" to={`/patients/${p.id}`} onClick={(e) => e.stopPropagation()}>
+                      <Link className="row-link" id={`patient-${p.id}`} to={`/patients/${p.id}`} onClick={(e) => { e.stopPropagation(); remember(p.id); }}>
                         {i18n.name(p)}
                       </Link>
                       <div className="cell-sub">
                         {t('years', { n: p.age ?? 0 })} · {i18n.lang === 'km' ? p.conditionsKm : p.conditionsEn}
                       </div>
                     </td>
-                    <td data-label={t('colToday')}>
-                      {today ? (
-                        <Badge kind="normal" icon="check">
-                          {i18n.time(today.takenAt)}
-                        </Badge>
-                      ) : (
-                        <Badge kind="low" icon="clockAlert">
-                          {t('notYet')}
-                        </Badge>
-                      )}
-                    </td>
                     <td data-label={t('colLatest')}>
                       {s.latest ? (
                         <>
-                          <div className="num">
-                            <Value k="systolic" v={s.latest.systolic} />/<Value k="diastolic" v={s.latest.diastolic} /> <span className="cell-sub">mmHg</span>
-                          </div>
-                          <div className="num">
-                            <Value k="glucose" v={s.latest.glucose} /> <span className="cell-sub">mg/dL</span>
-                          </div>
-                          <div className="cell-sub">
-                            {i18n.dateRelative(s.latest.takenAt)} · {i18n.time(s.latest.takenAt)}
-                          </div>
+                          <div>{i18n.dateRelative(s.latest.takenAt)}</div>
+                          <div className="cell-sub">{i18n.time(s.latest.takenAt)}</div>
                         </>
-                      ) : (
-                        <span className="muted">{t('noData')}</span>
-                      )}
+                      ) : t('noData')}
                     </td>
-                    <td data-label={t('colAvg7')} className="num">
-                      {s.avg7.systolic != null ? (
-                        <>
-                          {i18n.num(s.avg7.systolic)}/{i18n.num(s.avg7.diastolic)} · {i18n.num(s.avg7.glucose)}
-                        </>
-                      ) : (
-                        '–'
-                      )}
+                    <td data-label={`${t('bp')} (mmHg)`} className="num">
+                      {s.latest?.systolic != null ? <><Value k="systolic" v={s.latest.systolic} />/<Value k="diastolic" v={s.latest.diastolic} /></> : missing}
+                      <div className="cell-sub"><span className="avg-label">{t('colAvg7')} </span>{s.avg7.systolic == null ? missing : `${i18n.num(s.avg7.systolic)}/${i18n.num(s.avg7.diastolic)}`}</div>
                     </td>
-                    <td data-label={t('colTrend')} className="hide-sm">
+                    <td data-label={`${t('m_glucose')} (mg/dL)`} className="num">
+                      {s.latest?.glucose == null ? missing : <Value k="glucose" v={s.latest.glucose} />}
+                      <div className="cell-sub"><span className="avg-label">{t('colAvg7')} </span>{s.avg7.glucose == null ? missing : i18n.num(s.avg7.glucose)}</div>
+                    </td>
+                    <td data-label={t('colTrend')} className="hide-sm trend">
                       <Sparkline values={trend} label={`${t('colTrend')}: ${trend.map((v) => i18n.num(v)).join(', ')}`} />
                     </td>
                     <td data-label={t('colFlags')}>
-                      <div className="row-wrap" style={{ gap: 4 }}>
-                        {s.latestLevel && s.latestLevel !== 'normal' ? <StatusBadge level={s.latestLevel} /> : null}
-                        {s.outOfRange7 > 0 ? (
-                          <Badge kind="high" icon="alert">
-                            {t('outOfRangeN', { n: s.outOfRange7 })}
-                          </Badge>
-                        ) : null}
-                        {s.missed7 > 0 ? (
-                          <Badge kind="neutral" icon="missed">
-                            {t('missedDays', { n: s.missed7 })}
-                          </Badge>
-                        ) : null}
-                        {s.attentionScore === 0 && !s.outOfRange7 && !s.missed7 ? <StatusBadge level="normal" /> : null}
+                      {s.latestLevel && s.latestLevel !== 'normal' ? (
+                        <StatusBadge level={s.latestLevel} />
+                      ) : s.attentionScore > 0 ? (
+                        <Badge kind="low" icon="clockAlert">{t('filterAttention')}</Badge>
+                      ) : s.latest ? (
+                        <StatusBadge level="normal" />
+                      ) : null}
+                      <div className="cell-sub">
+                        {[
+                          s.outOfRange7 > 0 && t('outOfRangeN', { n: s.outOfRange7 }),
+                          s.missed7 > 0 && t('missedDays', { n: s.missed7 }),
+                        ].filter(Boolean).join(' · ')}
                       </div>
                     </td>
                     <td className="hide-sm" style={{ width: 40 }}>
@@ -223,6 +189,11 @@ export function DashboardPage() {
             </table>
           </div>
         )}
+        <div className="pager small muted">
+          <span>{t('kpiRecordedToday')} · {t('kpiOf', { n: rows.length - counts.notToday, total: rows.length })}</span>
+          <span>{t('kpiOutOfRange7')} · {i18n.num(out7)}</span>
+          <span>{t('kpiMissed7')} · {i18n.num(missed7)}</span>
+        </div>
       </Card>
       <Banner icon="info">{t('attentionHint')}</Banner>
     </>

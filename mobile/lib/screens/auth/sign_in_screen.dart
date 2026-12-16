@@ -118,6 +118,16 @@ class _SignInScreenState extends State<SignInScreen> {
     final st = AppScope.of(context);
     final i18n = st.i18n;
     final t = i18n.t;
+    Widget demoAccount(Role role, String id) {
+      final account = st.userById(id);
+      return ListRow(
+        icon: _roleIcons[role],
+        title: i18n.role(role),
+        subtitle: '${i18n.name(account)} · ${i18n.digits(account?.phone ?? '')}',
+        onTap: () => st.signIn(id),
+      );
+    }
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
       child: Scaffold(
@@ -125,40 +135,36 @@ class _SignInScreenState extends State<SignInScreen> {
         body: SafeArea(
           bottom: false,
           child: AppScreen(children: [
-            Gap(children: [
-              const Icon(Mdi.translate, size: 22, color: C.textMuted),
-              Expanded(
-                child: Segmented<Lang>(
-                  label: t('language'),
-                  value: st.settings.lang,
-                  onChanged: (lang) => st.setSettings(st.settings.copyWith(lang: lang)),
-                  options: const [SegOption(Lang.km, 'ខ្មែរ'), SegOption(Lang.en, 'English')],
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: Sp.md,
+              children: [
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Mdi.heartPulse, size: 30, color: C.primary),
+                  const SizedBox(width: Sp.sm),
+                  AppText(t('appName'), variant: TextVariant.heading),
+                ]),
+                SizedBox(
+                  width: 172,
+                  child: Segmented<Lang>(
+                    label: t('language'),
+                    value: st.settings.lang,
+                    onChanged: (lang) => st.setSettings(st.settings.copyWith(lang: lang)),
+                    options: [SegOption(Lang.km, t('khmer')), SegOption(Lang.en, t('english'))],
+                  ),
                 ),
-              ),
-            ]),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: Sp.md),
-              child: Column(children: [
-                Container(
-                  width: 72,
-                  height: 72,
-                  margin: const EdgeInsets.only(bottom: Sp.sm + Sp.xs),
-                  decoration: BoxDecoration(color: C.primary, borderRadius: BorderRadius.circular(20)),
-                  child: const Icon(Mdi.heartPulse, size: 40, color: C.onPrimary),
-                ),
-                AppText(t('appName'), variant: TextVariant.title),
-                const SizedBox(height: Sp.xs),
-                AppText(t('appTagline'), color: C.textMuted, align: TextAlign.center),
-              ]),
+              ],
             ),
             AppCard(children: [
-              AppText(t('signIn'), variant: TextVariant.heading, header: true),
+              AppText(t('signIn'), variant: TextVariant.title, header: true),
+              AppText(t('appTagline'), variant: TextVariant.label, color: C.textMuted),
               if (_errForm != null) AppBanner(kind: BannerKind.error, text: _errForm!),
               AppField(
                 label: t('phoneOrEmail'),
                 controller: _id,
                 placeholder: '012 345 678',
-                keyboardType: TextInputType.phone,
+                keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,
                 error: _errId,
                 onChanged: (_) => _clear(),
@@ -178,7 +184,7 @@ class _SignInScreenState extends State<SignInScreen> {
                     behavior: HitTestBehavior.opaque,
                     onTap: () => setState(() => _showPw = !_showPw),
                     child: Padding(
-                      padding: const EdgeInsets.all(Sp.sm),
+                      padding: const EdgeInsets.all(Sp.md),
                       child: Icon(_showPw ? Mdi.eyeOffOutline : Mdi.eyeOutline, size: 26, color: C.textMuted),
                     ),
                   ),
@@ -199,66 +205,15 @@ class _SignInScreenState extends State<SignInScreen> {
               ),
             ]),
             SectionTitle(t('demoAccounts')),
-            AppBanner(text: t('demoAccountsHint')),
-            for (final role in demoLogins.keys) _RoleCard(role: role),
+            AppCard(children: [
+              AppText(t('demoAccountsHint'), variant: TextVariant.label, color: C.textMuted),
+              for (final login in demoLogins.entries) ...[
+                const AppDivider(),
+                demoAccount(login.key, login.value),
+              ],
+              AppText(t('aboutDemoBody'), variant: TextVariant.caption, color: C.textMuted),
+            ]),
             AppText(t('errAdminWeb'), variant: TextVariant.caption, color: C.textMuted, align: TextAlign.center),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-class _RoleCard extends StatefulWidget {
-  const _RoleCard({required this.role});
-  final Role role;
-
-  @override
-  State<_RoleCard> createState() => _RoleCardState();
-}
-
-class _RoleCardState extends State<_RoleCard> {
-  bool _down = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final st = AppScope.of(context);
-    final i18n = st.i18n;
-    final role = widget.role;
-    final u = st.userById(demoLogins[role]);
-    return Semantics(
-      button: true,
-      label: '${i18n.role(role)}, ${i18n.name(u)}',
-      excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (_) => setState(() => _down = true),
-        onTapUp: (_) => setState(() => _down = false),
-        onTapCancel: () => setState(() => _down = false),
-        onTap: () => st.signIn(demoLogins[role]!),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 72),
-          padding: const EdgeInsets.all(Sp.md),
-          decoration: BoxDecoration(
-            color: _down ? C.primarySoft : C.surface,
-            borderRadius: BorderRadius.circular(R.lg),
-            border: Border.all(color: _down ? C.primary : C.border, width: 1.5),
-          ),
-          child: Gap(gap: Sp.md, children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: const BoxDecoration(color: C.primarySoft, shape: BoxShape.circle),
-              child: Icon(_roleIcons[role], size: 28, color: C.primary),
-            ),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                AppText(i18n.role(role), weight: W.semibold),
-                AppText('${i18n.name(u)} · ${i18n.digits(u?.phone ?? '')}', variant: TextVariant.caption, color: C.textMuted),
-                AppText(i18n.t('roleDesc_${role.name}'), variant: TextVariant.caption, color: C.textMuted),
-              ]),
-            ),
-            const Icon(Mdi.chevronRight, size: 26, color: C.textMuted),
           ]),
         ),
       ),
