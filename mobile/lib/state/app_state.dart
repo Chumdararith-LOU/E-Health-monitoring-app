@@ -13,9 +13,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../api/api_client.dart';
 import '../api/reports_repository.dart';
 import '../data/dates.dart';
+import '../data/local_db.dart';
 import '../data/seed.dart';
 import '../data/types.dart';
 import '../l10n/strings.dart';
+import 'sync_service.dart';
 
 const _storageKey = 'ehealth-demo-v1';
 
@@ -33,16 +35,23 @@ class AppState extends ChangeNotifier {
     bool enableLiveApi = true,
     ApiClient? api,
     ReportsRepository? reportsRepo,
+    LocalDb? localDb,
   })  : _persist = persist,
         _enableLiveApi = enableLiveApi,
-        api = api ?? ApiClient() {
+        api = api ?? ApiClient(),
+        _localDb = localDb ?? (persist ? LocalDb() : null) {
     this.reportsRepo = reportsRepo ?? ApiReportsRepository(this.api);
+    if (_localDb != null) {
+      _syncService = SyncService(api: this.api, localDb: _localDb);
+    }
   }
 
   final bool _persist;
   final bool _enableLiveApi;
   final ApiClient api;
   late final ReportsRepository reportsRepo;
+  final LocalDb? _localDb;
+  SyncService? _syncService;
 
   bool ready = false;
   DataState data = makeSeed();
@@ -50,6 +59,9 @@ class AppState extends ChangeNotifier {
   String? userId;
   String? token;
   String? selectedPatientId;
+  int pendingSyncCount = 0;
+  bool isSyncing = false;
+  DateTime? lastSyncedAt;
 
   /// Current bottom tab (not saved).
   AppTab tab = AppTab.home;
@@ -67,18 +79,22 @@ class AppState extends ChangeNotifier {
         final raw = prefs.getString(_storageKey);
         if (raw != null) {
           final saved = jsonDecode(raw) as Map<String, dynamic>;
-          final savedData = saved['data'] as Map<String, dynamic>?;
-          final dataOk = savedData?['version'] == seedVersion;
-          if (dataOk) {
-            data = DataState.fromJson(savedData!);
-            userId = saved['userId'] as String?;
-            token = saved['token'] as String?;
-            selectedPatientId = saved['selectedPatientId'] as String?;
-          }
+          userId = saved['userId'] as String?;
+          token = saved['token'] as String?;
+          selectedPatientId = saved['selectedPatientId'] as String?;
           settings = Settings.fromJson(saved['settings'] as Map<String, dynamic>? ?? {});
         }
       } catch (_) {
-        // corrupted storage → start from demo data
+        // corrupted prefs → continue with defaults
+      }
+    }
+    if (_localDb != null) {
+      try {
+        await _localDb.seedIfEmpty(data);
+        data = await _localDb.loadSnapshot();
+        pendingSyncCount = await _localDb.countPendingSync();
+      } catch (_) {
+        // fallback to in-memory seed if SQLite fails to open
       }
     }
     ready = true;
@@ -95,7 +111,6 @@ class AppState extends ChangeNotifier {
         await prefs.setString(
           _storageKey,
           jsonEncode({
-            'data': data.toJson(),
             'settings': settings.toJson(),
             'userId': userId,
             'token': token,
@@ -103,9 +118,29 @@ class AppState extends ChangeNotifier {
           }),
         );
       } catch (_) {
-        // saving is best effort in this demo
+        // saving prefs is best effort
       }
     });
+  }
+
+  Future<bool> syncNow() async {
+    final activeToken = token;
+    final service = _syncService;
+    if (!_enableLiveApi || activeToken == null || service == null || isSyncing) {
+      return false;
+    }
+    isSyncing = true;
+    notifyListeners();
+    final res = await service.syncNow(token: activeToken);
+    isSyncing = false;
+    if (_disposed) return false;
+    data = res.snapshot;
+    pendingSyncCount = res.pendingCount;
+    if (res.ok) {
+      lastSyncedAt = DateTime.now();
+    }
+    notifyListeners();
+    return res.ok;
   }
 
   @override
@@ -291,17 +326,54 @@ class AppState extends ChangeNotifier {
   }
 
   void saveReading(Reading reading, {String? replaceId}) {
-    final existed = data.readings.any((r) => r.id == reading.id);
+    final saved = Reading(
+      id: reading.id,
+      patientId: reading.patientId,
+      takenAt: reading.takenAt,
+      systolic: reading.systolic,
+      diastolic: reading.diastolic,
+      pulse: reading.pulse,
+      glucose: reading.glucose,
+      extra: reading.extra,
+      enteredBy: reading.enteredBy,
+      method: reading.method,
+      note: reading.note,
+      photoUri: reading.photoUri,
+      updatedAt: reading.updatedAt ?? DateTime.now(),
+    );
+    final existed = data.readings.any((r) => r.id == saved.id);
     data = data.copyWith(readings: [
       for (final r in data.readings)
-        if (r.id != reading.id && r.id != replaceId) r,
-      reading,
+        if (r.id != saved.id && r.id != replaceId) r,
+      saved,
     ]);
     _changed();
 
-    final activeToken = token;
-    if (_enableLiveApi && activeToken != null) {
-      unawaited(_syncSaveReading(reading, existed: existed, replaceId: replaceId, activeToken: activeToken));
+    if (_localDb != null) {
+      unawaited(_persistSaveReading(saved, existed: existed, replaceId: replaceId));
+    } else if (_enableLiveApi && token != null) {
+      unawaited(_syncSaveReading(saved, existed: existed, replaceId: replaceId, activeToken: token!));
+    }
+  }
+
+  Future<void> _persistSaveReading(
+    Reading reading, {
+    required bool existed,
+    required String? replaceId,
+  }) async {
+    final db = _localDb!;
+    if (replaceId != null) {
+      await db.markReadingDeleted(replaceId, DateTime.now());
+    }
+    await db.upsertReading(
+      reading,
+      syncStatus: existed ? 'pending_update' : 'pending_create',
+    );
+    pendingSyncCount = await db.countPendingSync();
+    if (_disposed) return;
+    notifyListeners();
+    if (_enableLiveApi && token != null) {
+      await syncNow();
     }
   }
 
@@ -335,11 +407,26 @@ class AppState extends ChangeNotifier {
     final r = readingById(id);
     data = data.copyWith(readings: data.readings.where((x) => x.id != id).toList());
     _changed();
-    final activeToken = token;
-    if (_enableLiveApi && activeToken != null && r != null) {
-      unawaited(api.deleteReading(r.patientId, r.id, token: activeToken).catchError((Object _) {}));
+    if (_localDb != null && r != null) {
+      unawaited(_persistDeleteReading(r.id));
+    } else {
+      final activeToken = token;
+      if (_enableLiveApi && activeToken != null && r != null) {
+        unawaited(api.deleteReading(r.patientId, r.id, token: activeToken).catchError((Object _) {}));
+      }
     }
     return r;
+  }
+
+  Future<void> _persistDeleteReading(String id) async {
+    final db = _localDb!;
+    await db.markReadingDeleted(id, DateTime.now());
+    pendingSyncCount = await db.countPendingSync();
+    if (_disposed) return;
+    notifyListeners();
+    if (_enableLiveApi && token != null) {
+      await syncNow();
+    }
   }
 
   void restoreReading(Reading r) => saveReading(r);

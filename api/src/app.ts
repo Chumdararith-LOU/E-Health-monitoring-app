@@ -9,6 +9,7 @@ import { moduleRouters } from './modules';
 import { type Db, getDb } from './shared/db';
 import { devRouter } from './shared/dev/routes';
 import { AppError, notFound, toAppError } from './shared/errors';
+import { syncRouter } from './shared/sync/routes';
 
 export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   const appError = toAppError(err);
@@ -36,15 +37,16 @@ export function createApp(db: () => Db = getDb) {
   app.use(cors({ origin: config.CORS_ORIGIN }));
   app.use(express.json());
 
-  app.get('/api/v1/health', (_req, res) => {
+  app.get('/api/v1/health', async (_req, res) => {
     try {
-      db().get(sql`select 1`);
+      await db().execute(sql`select 1`);
     } catch (cause) {
       throw new AppError(503, 'db_unavailable', 'errors.db_unavailable', { cause });
     }
     res.json({ ok: true, name: 'ehealth-api', env: config.NODE_ENV, db: 'ok' });
   });
   if (config.DEV_LOGIN) app.use('/api/v1', devRouter);
+  app.use('/api/v1', syncRouter);
   for (const router of moduleRouters) app.use('/api/v1', router);
 
   // Unknown API paths always return a structured JSON ApiError.

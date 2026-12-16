@@ -5,10 +5,10 @@ export { listReadings, type PatientReadingRecord } from './queries';
 export { readingsRouter } from './routes';
 export { customFields, readings, readingValues, reminders } from './schema';
 
-export function startup(db: Db): void {
-  ensureBuiltInFields(db);
+export async function startup(db: Db): Promise<void> {
+  await ensureBuiltInFields(db);
 }
 
-export function seed(db: Db): void {
-  seedReadings(db);
+export async function seed(db: Db): Promise<void> {
+  await seedReadings(db);
 }

@@ -5,7 +5,7 @@ import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from './app';
 import { config } from './config';
-import { createDb } from './shared/db';
+import { closeDb, createDb } from './shared/db';
 
 // The app's database is in-memory here (see vitest.config.ts)
 const app = createApp();
@@ -19,7 +19,7 @@ describe('app', () => {
 
   it('GET /api/v1/health returns 503 when the database fails', async () => {
     const closed = createDb(':memory:');
-    closed.$client.close();
+    await closeDb(closed);
     const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
     const res = await request(createApp(() => closed)).get('/api/v1/health');
     errorLog.mockRestore();

@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../data/local_db.dart';
 import '../data/types.dart';
 import 'api_models.dart';
 
@@ -272,7 +273,104 @@ class ApiClient {
     final encodedRid = Uri.encodeComponent(readingId);
     await requestJson('DELETE', '/patients/$encodedPid/readings/$encodedRid', token: token);
   }
+
+  /// `POST /sync/push`
+  Future<Map<String, dynamic>> syncPush({
+    required List<Map<String, Object?>> readings,
+    List<Map<String, Object?>> reminders = const [],
+    required String token,
+  }) {
+    return requestJson(
+      'POST',
+      '/sync/push',
+      token: token,
+      body: {
+        'readings': readings,
+        if (reminders.isNotEmpty) 'reminders': reminders,
+      },
+    );
+  }
+
+  /// `GET /sync/pull?since=...`
+  Future<SyncPullData> syncPull({required String token, String? since}) async {
+    final query = since == null ? '' : '?since=${Uri.encodeQueryComponent(since)}';
+    final json = await requestJson('GET', '/sync/pull$query', token: token);
+
+    final readings = <Reading>[];
+    final deletedReadingIds = <String>[];
+    for (final raw in json['readings'] as List<dynamic>? ?? const []) {
+      final r = raw as Map<String, dynamic>;
+      if (r['deletedAt'] != null) {
+        deletedReadingIds.add(r['id'] as String);
+      } else {
+        readings.add(readingFromApiJson(r));
+      }
+    }
+
+    final notes = <DoctorNote>[];
+    final deletedNoteIds = <String>[];
+    for (final raw in json['doctorNotes'] as List<dynamic>? ?? const []) {
+      final n = raw as Map<String, dynamic>;
+      if (n['deletedAt'] != null) {
+        deletedNoteIds.add(n['id'] as String);
+      } else {
+        notes.add(DoctorNote(
+          id: n['id'] as String,
+          patientId: n['patientId'] as String,
+          authorId: n['authorId'] as String,
+          text: n['text'] as String,
+          createdAt: DateTime.parse(n['createdAt'] as String).toLocal(),
+        ));
+      }
+    }
+
+    return SyncPullData(
+      serverTime: json['serverTime'] as String,
+      revokedPatientIds: [
+        for (final id in json['revokedPatientIds'] as List<dynamic>? ?? const []) id as String,
+      ],
+      users: [
+        for (final raw in json['users'] as List<dynamic>? ?? const [])
+          userFromSyncJson(raw as Map<String, dynamic>),
+      ],
+      links: [
+        for (final raw in json['links'] as List<dynamic>? ?? const [])
+          linkFromSyncJson(raw as Map<String, dynamic>),
+      ],
+      fields: [
+        for (final raw in json['customFields'] as List<dynamic>? ?? const [])
+          customFieldFromApiJson(raw as Map<String, dynamic>),
+      ],
+      readings: readings,
+      deletedReadingIds: deletedReadingIds,
+      notes: notes,
+      deletedNoteIds: deletedNoteIds,
+    );
+  }
 }
+
+AppUser userFromSyncJson(Map<String, dynamic> j) => AppUser(
+      id: j['id'] as String,
+      role: Role.values.firstWhere((r) => r.name == j['role'], orElse: () => Role.patient),
+      nameEn: j['nameEn'] as String,
+      nameKm: j['nameKm'] as String,
+      phone: (j['phone'] as String?) ?? '',
+      age: (j['age'] as num?)?.toInt(),
+      conditionsEn: j['conditionsEn'] as String?,
+      conditionsKm: j['conditionsKm'] as String?,
+    );
+
+Link linkFromSyncJson(Map<String, dynamic> j) => Link(
+      id: j['id'] as String,
+      patientId: j['patientId'] as String,
+      userId: j['userId'] as String,
+      relation: LinkRelation.values
+          .firstWhere((r) => r.name == j['relation'], orElse: () => LinkRelation.family),
+      status: LinkStatus.values
+          .firstWhere((s) => s.name == j['status'], orElse: () => LinkStatus.pending),
+      initiatedByPatient: (j['initiatedByPatient'] as bool?) ?? false,
+      createdAt: DateTime.parse(j['createdAt'] as String).toLocal(),
+    );
 
 /// Converts a mobile [Reading] into the API `values` map (`{ systolic, diastolic, ... }`).
 Map<String, double> readingToValues(Reading r) => {

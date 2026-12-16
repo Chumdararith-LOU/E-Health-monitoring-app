@@ -3,7 +3,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../app';
 import { verifyToken } from '../../shared/auth';
-import { createDb, type Db, runMigrations } from '../../shared/db';
+import { closeDb, createDb, type Db, runMigrations } from '../../shared/db';
 import { runSeeds, runStartups } from '../index';
 import { sentMail } from './mail';
 import { hashPassword, verifyPassword } from './password';
@@ -15,7 +15,7 @@ let app: ReturnType<typeof createApp>;
 
 beforeAll(async () => {
   db = createDb(':memory:');
-  runMigrations(db);
+  await runMigrations(db);
   await runStartups(db);
   await runSeeds(db);
   app = createApp(() => db);
@@ -23,8 +23,8 @@ beforeAll(async () => {
 
 beforeEach(() => resetRateLimits());
 
-afterAll(() => {
-  db.$client.close();
+afterAll(async () => {
+  await closeDb(db);
 });
 
 const registerBody = {
@@ -201,11 +201,10 @@ const lastCodeFor = (email: string): string => {
 };
 
 // Pretend the last code was issued 2 minutes ago, so the 1-minute cooldown is over.
-const skipCooldown = () =>
-  db
+const skipCooldown = async () =>
+  await db
     .update(authCodes)
-    .set({ createdAt: new Date(Date.now() - 120_000).toISOString() })
-    .run();
+    .set({ createdAt: new Date(Date.now() - 120_000).toISOString() });
 
 async function registerFresh(email: string) {
   const res = await request(app)
@@ -246,7 +245,7 @@ describe('email verification', () => {
   it('only stores a hash of the code, and a code works once', async () => {
     const { token } = await registerFresh('new3@example.com');
     const code = lastCodeFor('new3@example.com');
-    const stored = db.select().from(authCodes).all();
+    const stored = await db.select().from(authCodes);
     expect(stored.some((row) => row.codeHash.includes(code))).toBe(false);
 
     const send = () =>
@@ -280,7 +279,7 @@ describe('email verification', () => {
     expect((await confirm(good)).status).toBe(400);
 
     // a new code unlocks it
-    skipCooldown();
+    await skipCooldown();
     expect(
       (await request(app).post('/api/v1/auth/verify-email/send').set('Authorization', token))
         .status,
@@ -291,9 +290,9 @@ describe('email verification', () => {
   it('rejects an expired code', async () => {
     const { token } = await registerFresh('new5@example.com');
     const code = lastCodeFor('new5@example.com');
-    db.update(authCodes)
-      .set({ expiresAt: new Date(Date.now() - 1000).toISOString() })
-      .run();
+    await db
+      .update(authCodes)
+      .set({ expiresAt: new Date(Date.now() - 1000).toISOString() });
     const res = await request(app)
       .post('/api/v1/auth/verify-email/confirm')
       .set('Authorization', token)
@@ -313,7 +312,7 @@ describe('email verification', () => {
     expect(tooSoon.status).toBe(429);
     expect(tooSoon.body.error.code).toBe('code_cooldown');
 
-    skipCooldown();
+    await skipCooldown();
     const sendAgain = await request(app)
       .post('/api/v1/auth/verify-email/send')
       .set('Authorization', token);
@@ -348,7 +347,7 @@ describe('email verification', () => {
     const doctor = await request(app)
       .post('/api/v1/auth/login')
       .send({ identifier: '023 900 100', password: '123456' });
-    db.update(users).set({ emailVerifiedAt: null }).where(eq(users.id, 'd1')).run();
+    await db.update(users).set({ emailVerifiedAt: null }).where(eq(users.id, 'd1'));
     const noEmail = await request(app)
       .post('/api/v1/auth/verify-email/send')
       .set('Authorization', `Bearer ${doctor.body.token}`);
@@ -436,7 +435,7 @@ describe('password reset', () => {
     for (let i = 0; i < 5; i++) expect((await reset({ ...body, code: wrong })).status).toBe(400);
     expect((await reset({ ...body, code: good })).status).toBe(400);
 
-    skipCooldown();
+    await skipCooldown();
     await forgot('reset4@example.com');
     expect((await reset({ ...body, code: lastCodeFor('reset4@example.com') })).status).toBe(204);
   });
@@ -448,9 +447,9 @@ describe('password reset', () => {
     const body = { email: 'reset5@example.com', code, newPassword: 'short' };
     expect((await reset(body)).status).toBe(400); // validation, code is not used up
 
-    db.update(authCodes)
-      .set({ expiresAt: new Date(Date.now() - 1000).toISOString() })
-      .run();
+    await db
+      .update(authCodes)
+      .set({ expiresAt: new Date(Date.now() - 1000).toISOString() });
     const expired = await reset({ ...body, newPassword: 'long-enough-1' });
     expect(expired.status).toBe(400);
     expect(expired.body.error.code).toBe('invalid_code');

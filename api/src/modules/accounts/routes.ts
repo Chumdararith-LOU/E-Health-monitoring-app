@@ -106,22 +106,21 @@ accountsRouter.post(
     const body: z.infer<typeof registerBody> = req.body;
     const db = dbOf(req);
 
-    if (db.select({ id: users.id }).from(users).where(eq(users.email, body.email)).get()) {
+    if ((await db.select({ id: users.id }).from(users).where(eq(users.email, body.email))).length > 0) {
       throw conflict('email_taken', 'errors.email_taken');
     }
     const phone = body.phone ? stripSpaces(body.phone) : null;
-    if (phone && db.select({ id: users.id }).from(users).where(samePhone(phone)).get()) {
+    if (phone && (await db.select({ id: users.id }).from(users).where(samePhone(phone))).length > 0) {
       throw conflict('phone_taken', 'errors.phone_taken');
     }
 
     const nameEn = body.nameEn ?? body.nameKm!;
     const nameKm = body.nameKm ?? body.nameEn!;
     const passwordHash = await hashPassword(body.password);
-    const row = db
+    const [row] = await db
       .insert(users)
       .values({ role: body.role, nameEn, nameKm, email: body.email, phone, passwordHash })
-      .returning()
-      .get();
+      .returning();
 
     // The account exists even if the email fails; the user can ask for a new code later.
     try {
@@ -140,7 +139,7 @@ accountsRouter.post('/auth/login', loginLimit, validate({ body: loginBody }), as
   const where = body.identifier.includes('@')
     ? eq(users.email, body.identifier.toLowerCase())
     : samePhone(body.identifier);
-  const row = db.select().from(users).where(where).get();
+  const [row] = await db.select().from(users).where(where);
 
   // Same work and the same answer for "no such user" and "wrong password".
   const ok = await verifyPassword(body.password, row?.passwordHash ?? DUMMY_HASH);
@@ -149,15 +148,15 @@ accountsRouter.post('/auth/login', loginLimit, validate({ body: loginBody }), as
   res.json(await toAuthResponse(row));
 });
 
-accountsRouter.get('/auth/me', requireAuth, (req, res) => {
-  const row = dbOf(req).select().from(users).where(eq(users.id, req.user!.id)).get();
+accountsRouter.get('/auth/me', requireAuth, async (req, res) => {
+  const [row] = await dbOf(req).select().from(users).where(eq(users.id, req.user!.id));
   if (!row) throw unauthorized();
   res.json(toUserDto(row));
 });
 
 accountsRouter.post('/auth/verify-email/send', requireAuth, sendCodeLimit, async (req, res) => {
   const db = dbOf(req);
-  const row = db.select().from(users).where(eq(users.id, req.user!.id)).get();
+  const [row] = await db.select().from(users).where(eq(users.id, req.user!.id));
   if (!row) throw unauthorized();
   if (!row.email) throw badRequest('no_email', 'errors.no_email');
   if (row.emailVerifiedAt) throw conflict('already_verified', 'errors.already_verified');
@@ -171,21 +170,21 @@ accountsRouter.post(
   requireAuth,
   confirmLimit,
   validate({ body: confirmBody }),
-  (req, res) => {
+  async (req, res) => {
     const body: z.infer<typeof confirmBody> = req.body;
     const db = dbOf(req);
-    const row = db.select().from(users).where(eq(users.id, req.user!.id)).get();
+    const [row] = await db.select().from(users).where(eq(users.id, req.user!.id));
     if (!row) throw unauthorized();
 
-    if (!consumeCode(db, row.id, 'verify_email', body.code)) {
+    if (!(await consumeCode(db, row.id, 'verify_email', body.code))) {
       throw badRequest('invalid_code', 'errors.invalid_code');
     }
-    const updated = db
+    const now = new Date().toISOString();
+    const [updated] = await db
       .update(users)
-      .set({ emailVerifiedAt: new Date().toISOString() })
+      .set({ emailVerifiedAt: now, updatedAt: now })
       .where(eq(users.id, row.id))
-      .returning()
-      .get();
+      .returning();
     res.json(toUserDto(updated));
   },
 );
@@ -199,7 +198,7 @@ accountsRouter.post(
   async (req, res) => {
     const body: z.infer<typeof forgotBody> = req.body;
     const db = dbOf(req);
-    const row = db.select().from(users).where(eq(users.email, body.email)).get();
+    const [row] = await db.select().from(users).where(eq(users.email, body.email));
     if (row) {
       try {
         await sendResetCode(db, { id: row.id, email: body.email });
@@ -220,20 +219,22 @@ accountsRouter.post(
   async (req, res) => {
     const body: z.infer<typeof resetBody> = req.body;
     const db = dbOf(req);
-    const row = db.select().from(users).where(eq(users.email, body.email)).get();
+    const [row] = await db.select().from(users).where(eq(users.email, body.email));
 
     // Unknown email and wrong code give the same answer.
-    if (!row || !consumeCode(db, row.id, 'reset_password', body.code)) {
+    if (!row || !(await consumeCode(db, row.id, 'reset_password', body.code))) {
       throw badRequest('invalid_code', 'errors.invalid_code');
     }
-    db.update(users)
+    const now = new Date().toISOString();
+    await db
+      .update(users)
       .set({
         passwordHash: await hashPassword(body.newPassword),
         // the code proves the person owns this inbox
-        emailVerifiedAt: row.emailVerifiedAt ?? new Date().toISOString(),
+        emailVerifiedAt: row.emailVerifiedAt ?? now,
+        updatedAt: now,
       })
-      .where(eq(users.id, row.id))
-      .run();
+      .where(eq(users.id, row.id));
     res.status(204).end();
   },
 );
@@ -246,17 +247,17 @@ accountsRouter.post(
   async (req, res) => {
     const body: z.infer<typeof changeBody> = req.body;
     const db = dbOf(req);
-    const row = db.select().from(users).where(eq(users.id, req.user!.id)).get();
+    const [row] = await db.select().from(users).where(eq(users.id, req.user!.id));
     if (!row) throw unauthorized();
 
     if (!(await verifyPassword(body.currentPassword, row.passwordHash))) {
       // 400, not 401: a 401 makes the apps sign the user out
       throw badRequest('invalid_password', 'errors.invalid_password');
     }
-    db.update(users)
-      .set({ passwordHash: await hashPassword(body.newPassword) })
-      .where(eq(users.id, row.id))
-      .run();
+    await db
+      .update(users)
+      .set({ passwordHash: await hashPassword(body.newPassword), updatedAt: new Date().toISOString() })
+      .where(eq(users.id, row.id));
     res.status(204).end();
   },
 );

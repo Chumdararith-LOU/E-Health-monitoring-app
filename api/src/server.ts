@@ -4,7 +4,7 @@ import { runSeeds, runStartups } from './modules';
 import { getDb, runMigrations } from './shared/db';
 
 const db = getDb();
-runMigrations(db);
+await runMigrations(db);
 await runStartups(db);
 if (config.SEED_DEMO) {
   await runSeeds(db);

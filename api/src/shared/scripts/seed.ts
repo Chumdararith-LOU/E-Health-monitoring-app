@@ -1,10 +1,10 @@
 import { config } from '../../config';
 import { runSeeds, runStartups } from '../../modules';
-import { getDb, runMigrations } from '../db';
+import { closeDb, getDb, runMigrations } from '../db';
 
 const db = getDb();
-runMigrations(db);
+await runMigrations(db);
 await runStartups(db);
 await runSeeds(db);
-db.$client.close();
-console.log(`seeded ${config.DB_FILE}`);
+await closeDb(db);
+console.log(`seeded ${config.DATABASE_URL ? 'postgres' : config.DB_FILE}`);

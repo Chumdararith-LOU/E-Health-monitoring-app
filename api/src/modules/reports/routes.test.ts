@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../app';
 import { runSeeds, runStartups } from '../index';
 import { signToken } from '../../shared/auth';
-import { createDb, type Db, runMigrations } from '../../shared/db';
+import { closeDb, createDb, type Db, runMigrations } from '../../shared/db';
 import { devUsers } from '../../shared/dev/dev-users';
 
 let db: Db;
@@ -17,14 +17,14 @@ const as = async (role: keyof typeof devUsers) => `Bearer ${await signToken(devU
 
 beforeAll(async () => {
   db = createDb(':memory:');
-  runMigrations(db);
+  await runMigrations(db);
   await runStartups(db);
   await runSeeds(db);
   app = createApp(() => db);
 });
 
-afterAll(() => {
-  db.$client.close();
+afterAll(async () => {
+  await closeDb(db);
 });
 
 describe('GET /patients/:patientId/summary', () => {
