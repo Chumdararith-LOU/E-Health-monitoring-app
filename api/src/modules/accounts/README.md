@@ -63,13 +63,13 @@ Error keys the apps must translate: `errors.invalid_credentials`, `errors.email_
 
 ## Sharing (QR)
 
-| Route                                            | Who          | What                                                            |
-| ------------------------------------------------ | ------------ | --------------------------------------------------------------- |
-| `POST /sharing/codes`                            | owner        | 6-digit code, 10 minutes, one use. The apps draw the QR from it |
-| `POST /sharing/requests { code }`                | other person | Pending request, no access yet                                  |
-| `POST /sharing/links/:id/approve { permission }` | owner        | Active, `read` by default                                       |
-| `PATCH /sharing/links/:id { permission }`        | owner        | Switch `read` / `write`                                         |
-| `DELETE /sharing/links/:id`                      | either       | Decline, revoke or leave                                        |
-| `GET /sharing`                                   | anyone       | `sharedByMe` and `sharedWithMe`                                 |
+| Route                                            | Who          | What                                                                                  |
+| ------------------------------------------------ | ------------ | ------------------------------------------------------------------------------------- |
+| `POST /sharing/codes { kind }`                   | owner        | `code`: 6 digits, 10 minutes (the apps draw the QR). `link`: token, 24 hours. One use |
+| `POST /sharing/requests { code }`                | other person | Pending request, no access yet                                                        |
+| `POST /sharing/links/:id/approve { permission }` | owner        | Active, `read` by default                                                             |
+| `PATCH /sharing/links/:id { permission }`        | owner        | Switch `read` / `write`                                                               |
+| `DELETE /sharing/links/:id`                      | either       | Decline, revoke or leave                                                              |
+| `GET /sharing`                                   | anyone       | `sharedByMe` and `sharedWithMe`                                                       |
 
 New error keys for the apps: `errors.own_code`, `errors.already_linked` (and `errors.invalid_code`).

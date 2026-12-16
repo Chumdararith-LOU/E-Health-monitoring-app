@@ -432,8 +432,19 @@ sharingCodes:
   post:
     tags: [accounts]
     operationId: createSharingCode
-    summary: Make a code to show as a QR
-    description: Valid for 10 minutes, works once, and replaces your previous code.
+    summary: Make a code to show as a QR, or a link token to send
+    description: |
+      `kind: code` (default): 6 digits, valid 10 minutes. `kind: link`: a 32-character token, valid 24 hours,
+      for the app to put in a link. Both work once, and each replaces your previous one of the same kind.
+    requestBody:
+      required: false
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              kind: { type: string, enum: [code, link], default: code }
+          example: { kind: link }
     responses:
       '201':
         description: The code
@@ -450,7 +461,7 @@ sharingRequests:
   post:
     tags: [accounts]
     operationId: requestSharing
-    summary: Scan or type a code to ask for access
+    summary: Scan, type or paste a code or link token to ask for access
     description: Creates a pending request. It gives no access until the owner approves.
     requestBody:
       required: true
@@ -748,13 +759,13 @@ schemas:
     type: object
     required: [code, expiresAt]
     properties:
-      code: { type: string, pattern: '^[0-9]{6}$' }
+      code: { type: string, pattern: '^([0-9]{6}|[A-Za-z0-9_-]{32})$' }
       expiresAt: { type: string, format: date-time }
   RedeemSharingCodeInput:
     type: object
     required: [code]
     properties:
-      code: { type: string, pattern: '^[0-9]{6}$' }
+      code: { type: string, pattern: '^([0-9]{6}|[A-Za-z0-9_-]{32})$' }
   SharingPermissionInput:
     type: object
     required: [permission]

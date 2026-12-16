@@ -146,6 +146,31 @@ describe('sharing', () => {
     expect((await redeem('p3', code)).status).toBe(400);
   });
 
+  it('makes a 24 hour link token that works like a code, once', async () => {
+    const make = async (body?: object) => {
+      const req = request(app)
+        .post('/api/v1/sharing/codes')
+        .set('Authorization', await as('p6'));
+      return body ? req.send(body) : req;
+    };
+    const code = await make(); // no body: a 10 minute code
+    const link = await make({ kind: 'link' });
+    expect(code.body.code).toMatch(/^\d{6}$/);
+    expect(link.body.code).toMatch(/^[A-Za-z0-9_-]{32}$/);
+    const lifetime = (iso: string) => Date.parse(iso) - Date.now();
+    expect(lifetime(code.body.expiresAt)).toBeLessThanOrEqual(10 * 60_000);
+    expect(lifetime(link.body.expiresAt)).toBeGreaterThan(23 * 60 * 60_000);
+    expect((await make({ kind: 'forever' })).status).toBe(400);
+
+    // making a link did not cancel the code, and a new code does not cancel the link
+    expect((await redeem('p3', code.body.code)).status).toBe(201);
+    await make();
+    const asked = await redeem('p7', link.body.code);
+    expect(asked.status).toBe(201);
+    expect(asked.body.status).toBe('pending');
+    expect((await redeem('p2', link.body.code)).status).toBe(400);
+  });
+
   it('needs a token, rejects a malformed code and limits guessing', async () => {
     expect((await request(app).post('/api/v1/sharing/codes')).status).toBe(401);
     expect((await redeem('p3', '12ab')).status).toBe(400);

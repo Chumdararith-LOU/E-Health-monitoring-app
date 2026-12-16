@@ -84,8 +84,12 @@ export interface AdminUserLinksDto {
 // ---- sharing ----
 
 export interface SharingCodeDto {
-  code: string; // 6 digits; also what the QR contains
+  code: string; // 6 digits (also what the QR contains), or a 32-character link token
   expiresAt: string;
+}
+
+export interface CreateSharingCodeInput {
+  kind?: 'code' | 'link'; // default 'code'
 }
 
 export interface RedeemSharingCodeInput {

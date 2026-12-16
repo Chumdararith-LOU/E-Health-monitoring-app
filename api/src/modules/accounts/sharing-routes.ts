@@ -1,12 +1,12 @@
 // Sharing your own data with another account, by QR code or by typing the same code (US-03).
-//   1. the owner makes a code (the apps show it as a QR and as 6 digits)
-//   2. the other person scans or types it, which only creates a pending request
+//   1. the owner makes a code (shown as a QR and as 6 digits), or a link token to send to someone
+//   2. the other person scans, types or opens it, which only creates a pending request
 //   3. the owner approves it and picks `read` or `write`
 // The owner can change the permission or remove the link at any time; the other person can leave.
 
-import { randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import type { SharingCodeDto, SharingLinkDto, SharingListDto } from '@ehealth/types';
-import { and, asc, eq, gt, isNull, lt, ne, or } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { type Request, Router } from 'express';
 import { z } from 'zod';
 import { requireAuth } from '../../shared/auth';
@@ -16,7 +16,14 @@ import { validate } from '../../shared/validate';
 import { rateLimit } from './rate-limit';
 import { inviteCodes, patientLinks, users } from './schema';
 
-export const CODE_TTL_MS = 10 * 60_000;
+export const CODE_TTL_MS = 10 * 60_000; // shown on the spot
+export const LINK_TTL_MS = 24 * 60 * 60_000; // sent to someone far away
+
+// The link token is long because it lives for a day: 6 digits could be guessed in that time.
+const newSecret = {
+  code: () => String(randomInt(0, 1_000_000)).padStart(6, '0'),
+  link: () => randomBytes(24).toString('base64url'), // 32 characters
+};
 
 export const sharingRouter = Router();
 sharingRouter.use(requireAuth);
@@ -77,17 +84,25 @@ sharingRouter.get('/', async (req, res) => {
   res.json(body);
 });
 
-// A new code replaces the owner's previous one.
-sharingRouter.post('/codes', createCodeLimit, async (req, res) => {
+const createBody = z
+  .object({ kind: z.enum(['code', 'link']).default('code') })
+  .default({ kind: 'code' });
+
+// A new code replaces the owner's previous code, and a new link the previous link.
+sharingRouter.post('/codes', createCodeLimit, validate({ body: createBody }), async (req, res) => {
   const db = dbOf(req);
   const ownerId = req.user!.id;
+  const { kind }: z.infer<typeof createBody> = req.body;
+  const sameKind =
+    kind === 'code' ? sql`length(${inviteCodes.code}) = 6` : sql`length(${inviteCodes.code}) <> 6`;
   await db
     .delete(inviteCodes)
-    .where(or(eq(inviteCodes.patientId, ownerId), lt(inviteCodes.expiresAt, now())));
+    .where(or(and(eq(inviteCodes.patientId, ownerId), sameKind), lt(inviteCodes.expiresAt, now())));
 
-  const expiresAt = new Date(Date.now() + CODE_TTL_MS).toISOString();
+  const ttl = kind === 'code' ? CODE_TTL_MS : LINK_TTL_MS;
+  const expiresAt = new Date(Date.now() + ttl).toISOString();
   for (let attempt = 0; attempt < 5; attempt++) {
-    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    const code = newSecret[kind]();
     const [row] = await db
       .insert(inviteCodes)
       .values({ code, patientId: ownerId, expiresAt })
@@ -102,10 +117,11 @@ sharingRouter.post('/codes', createCodeLimit, async (req, res) => {
 });
 
 const redeemBody = z.object({
+  // the 6 digits, or the token from a link
   code: z
     .string()
     .trim()
-    .regex(/^\d{6}$/),
+    .regex(/^(\d{6}|[A-Za-z0-9_-]{32})$/),
 });
 
 sharingRouter.post('/requests', redeemLimit, validate({ body: redeemBody }), async (req, res) => {
