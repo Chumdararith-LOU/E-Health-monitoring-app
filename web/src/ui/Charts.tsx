@@ -137,8 +137,8 @@ export function LineChart({ series, from, to, height = 240, decimals = 0, onOpen
               s.band ? (
                 <g key={`b-${s.key}`} className="band">
                   <rect x={padL} width={plotW} y={y(Math.min(hi, s.band.max))} height={Math.max(0, y(Math.max(lo, s.band.min)) - y(Math.min(hi, s.band.max)))} fill="var(--band)" />
-                  <line x1={padL} x2={padL + plotW} y1={y(s.band.max)} y2={y(s.band.max)} stroke="var(--border-strong)" strokeDasharray="4 4" />
-                  <line x1={padL} x2={padL + plotW} y1={y(s.band.min)} y2={y(s.band.min)} stroke="var(--border-strong)" strokeDasharray="4 4" />
+                  <line x1={padL} x2={padL + plotW} y1={y(s.band.max)} y2={y(s.band.max)} stroke="var(--band-stroke)" strokeDasharray="4 4" />
+                  <line x1={padL} x2={padL + plotW} y1={y(s.band.min)} y2={y(s.band.min)} stroke="var(--band-stroke)" strokeDasharray="4 4" />
                 </g>
               ) : null,
             )}
