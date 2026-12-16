@@ -16,7 +16,9 @@ const schema = z
   .object({
     PORT: z.coerce.number().int().positive().default(3000),
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-    DB_FILE: z.string().min(1).default('./data/ehealth.db'),
+    DATABASE_URL: z.string().min(1).optional(),
+    DATABASE_SSL: z.stringbool().default(false),
+    DB_FILE: z.string().min(1).default('./data/pglite'),
     JWT_SECRET: z.string().min(1).optional(),
     DEV_LOGIN: z.stringbool().optional(),
     SEED_DEMO: z.stringbool().default(false),

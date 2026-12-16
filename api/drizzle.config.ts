@@ -5,8 +5,10 @@ import { defineConfig } from 'drizzle-kit';
 if (existsSync('.env')) process.loadEnvFile('.env');
 
 export default defineConfig({
-  dialect: 'sqlite',
+  dialect: 'postgresql',
   schema: './src/modules/*/schema.ts',
   out: './drizzle',
-  dbCredentials: { url: process.env.DB_FILE ?? './data/ehealth.db' },
+  dbCredentials: {
+    url: process.env.DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5432/ehealth',
+  },
 });

@@ -174,6 +174,10 @@ export function PatientPage() {
 
   const flagged = inPeriod.filter(isOutOfRange);
   const outOfRangeTotal = liveFields && apiSummary ? apiSummary.outOfRangeCount : flagged.length;
+  const recordedDays = liveFields && apiSummary ? Math.max(0, apiDays - apiSummary.missedDays) : daysWithReadings(inPeriod);
+  const sysStat = statRows.find((r) => r.key === 'systolic')?.s;
+  const diaStat = statRows.find((r) => r.key === 'diastolic')?.s;
+  const gluStat = statRows.find((r) => r.key === 'glucose')?.s;
   const list = onlyFlagged ? flagged : inPeriod;
   const pages = Math.max(1, Math.ceil(list.length / PAGE));
   const pageRows = list.slice(page * PAGE, page * PAGE + PAGE);
@@ -311,13 +315,50 @@ export function PatientPage() {
               </Banner>
             </div>
           ) : null}
+          <div className="kpis-3">
+            <div className="kpi">
+              <span className="kpi-label">
+                {t('bp')} · {t('avg')}
+              </span>
+              <span className="kpi-value">
+                {sysStat?.avg != null && diaStat?.avg != null
+                  ? `${i18n.num(sysStat.avg, 0)}/${i18n.num(diaStat.avg, 0)}`
+                  : '–'}{' '}
+                <span className="small muted">mmHg</span>
+              </span>
+              <span className="kpi-sub">
+                {t('min')} {sysStat?.min != null && diaStat?.min != null ? `${i18n.num(sysStat.min, 0)}/${i18n.num(diaStat.min, 0)}` : '–'} · {t('max')}{' '}
+                {sysStat?.max != null && diaStat?.max != null ? `${i18n.num(sysStat.max, 0)}/${i18n.num(diaStat.max, 0)}` : '–'}
+              </span>
+            </div>
+            <div className="kpi">
+              <span className="kpi-label">
+                {t('m_glucose')} · {t('avg')}
+              </span>
+              <span className="kpi-value">
+                {gluStat?.avg != null ? i18n.num(gluStat.avg, 0) : '–'} <span className="small muted">mg/dL</span>
+              </span>
+              <span className="kpi-sub">
+                {t('min')} {gluStat?.min != null ? i18n.num(gluStat.min, 0) : '–'} · {t('max')} {gluStat?.max != null ? i18n.num(gluStat.max, 0) : '–'}
+              </span>
+            </div>
+            <div className={`kpi${outOfRangeTotal ? ' alert' : ''}`}>
+              <span className="kpi-label">{t('daysRecorded', { n: recordedDays, total: range.days })}</span>
+              <span className="kpi-value">
+                {outOfRangeTotal ? i18n.num(outOfRangeTotal) : i18n.num(recordedDays)}
+              </span>
+              <span className="kpi-sub">
+                {outOfRangeTotal ? t('outOfRangeCount', { n: outOfRangeTotal }) : t('lvl_normal')}
+              </span>
+            </div>
+          </div>
           <div className="grid-3">
             <Card>
               <div className="card-head">
                 <h2>{t('summary')}</h2>
                 <span className="small muted">
                   {t('daysRecorded', {
-                    n: liveFields && apiSummary ? Math.max(0, apiDays - apiSummary.missedDays) : daysWithReadings(inPeriod),
+                    n: recordedDays,
                     total: range.days,
                   })}
                 </span>

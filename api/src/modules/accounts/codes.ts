@@ -26,41 +26,44 @@ const openCode = (userId: string, purpose: CodePurpose) =>
 
 // Creates a new code and returns it in clear text (to be emailed). Throws 429 when the last
 // code for this user and purpose was issued less than a minute ago.
-export function issueCode(db: Db, userId: string, purpose: CodePurpose): string {
-  const last = db.select().from(authCodes).where(openCode(userId, purpose)).get();
+export async function issueCode(db: Db, userId: string, purpose: CodePurpose): Promise<string> {
+  const [last] = await db.select().from(authCodes).where(openCode(userId, purpose));
   if (last && Date.now() - Date.parse(last.createdAt) < RESEND_COOLDOWN_MS) {
     throw new AppError(429, 'code_cooldown', 'errors.code_cooldown');
   }
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-  db.delete(authCodes).where(openCode(userId, purpose)).run();
-  db.insert(authCodes)
-    .values({
-      userId,
-      purpose,
-      codeHash: hashCode(userId, purpose, code),
-      expiresAt: new Date(Date.now() + CODE_TTL_MS).toISOString(),
-    })
-    .run();
+  await db.delete(authCodes).where(openCode(userId, purpose));
+  await db.insert(authCodes).values({
+    userId,
+    purpose,
+    codeHash: hashCode(userId, purpose, code),
+    expiresAt: new Date(Date.now() + CODE_TTL_MS).toISOString(),
+  });
   return code;
 }
 
 // True when the code is right (and uses it up). False for a wrong, expired, used or locked code.
-export function consumeCode(db: Db, userId: string, purpose: CodePurpose, code: string): boolean {
-  const row = db.select().from(authCodes).where(openCode(userId, purpose)).get();
+export async function consumeCode(
+  db: Db,
+  userId: string,
+  purpose: CodePurpose,
+  code: string,
+): Promise<boolean> {
+  const [row] = await db.select().from(authCodes).where(openCode(userId, purpose));
   if (!row || row.attempts >= MAX_ATTEMPTS || Date.parse(row.expiresAt) <= Date.now()) return false;
 
   const given = Buffer.from(hashCode(userId, purpose, code), 'hex');
   const real = Buffer.from(row.codeHash, 'hex');
   if (!timingSafeEqual(given, real)) {
-    db.update(authCodes)
+    await db
+      .update(authCodes)
       .set({ attempts: row.attempts + 1 })
-      .where(eq(authCodes.id, row.id))
-      .run();
+      .where(eq(authCodes.id, row.id));
     return false;
   }
-  db.update(authCodes)
+  await db
+    .update(authCodes)
     .set({ usedAt: new Date().toISOString() })
-    .where(eq(authCodes.id, row.id))
-    .run();
+    .where(eq(authCodes.id, row.id));
   return true;
 }

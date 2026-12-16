@@ -189,13 +189,10 @@ const SEED_USERS: (typeof users.$inferInsert)[] = [
 
 const DEMO_PATIENT_IDS = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'] as const;
 
-export function seedAccounts(db: Db): void {
+export async function seedAccounts(db: Db): Promise<void> {
   // Demo users count as verified, so the demo needs no email step.
   const verifiedAt = new Date().toISOString();
-  db.insert(users)
-    .values(SEED_USERS.map((u) => ({ ...u, emailVerifiedAt: verifiedAt })))
-    .onConflictDoNothing()
-    .run();
+  await db.insert(users).values(SEED_USERS.map((u) => ({ ...u, emailVerifiedAt: verifiedAt }))).onConflictDoNothing();
 
   const links: (typeof patientLinks.$inferInsert)[] = [
     // Dev login users linked to dev patient
@@ -299,20 +296,21 @@ export function seedAccounts(db: Db): void {
     },
   ];
 
-  db.insert(patientLinks).values(links).onConflictDoNothing().run();
+  await db.insert(patientLinks).values(links).onConflictDoNothing();
 
   const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-  db.insert(inviteCodes)
+  await db
+    .insert(inviteCodes)
     .values({
       code: '246810',
       patientId: 'p1',
       relation: 'family',
       expiresAt: tomorrow,
     })
-    .onConflictDoNothing()
-    .run();
+    .onConflictDoNothing();
 
-  db.insert(doctorNotes)
+  await db
+    .insert(doctorNotes)
     .values([
       {
         id: 'note-p1-1',
@@ -327,6 +325,5 @@ export function seedAccounts(db: Db): void {
         text: 'Systolic readings are consistently above 140 mmHg. Please schedule a follow-up visit.',
       },
     ])
-    .onConflictDoNothing()
-    .run();
+    .onConflictDoNothing();
 }

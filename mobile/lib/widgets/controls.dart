@@ -8,12 +8,13 @@ import '../theme/tokens.dart';
 import 'app_text.dart';
 import 'layout.dart';
 
-enum BadgeLevel { normal, high, low, missed }
+enum BadgeLevel { normal, high, low, belowTarget, missed }
 
 BadgeLevel badgeOf(Level l) => switch (l) {
       Level.normal => BadgeLevel.normal,
       Level.high => BadgeLevel.high,
       Level.low => BadgeLevel.low,
+      Level.belowTarget => BadgeLevel.belowTarget,
     };
 
 /// Status = icon + word + colour. Same look in every list, card and tooltip.
@@ -29,6 +30,7 @@ class StatusBadge extends StatelessWidget {
       BadgeLevel.normal => (C.ok, C.okSoft, Mdi.checkCircle, i18n.t('lvl_normal')),
       BadgeLevel.high => (C.high, C.highSoft, Mdi.arrowUpBoldCircle, i18n.t('lvl_high')),
       BadgeLevel.low => (C.low, C.lowSoft, Mdi.arrowDownBoldCircle, i18n.t('lvl_low')),
+      BadgeLevel.belowTarget => (C.low, C.lowSoft, Mdi.arrowDownBoldCircle, i18n.t('glucoseBelowTarget')),
       BadgeLevel.missed => (C.missed, C.missedSoft, Mdi.calendarRemove, i18n.t('missed')),
     };
     return Semantics(

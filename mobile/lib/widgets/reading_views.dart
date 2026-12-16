@@ -12,6 +12,7 @@ import 'layout.dart';
 Color _levelColor(Level? l) => switch (l) {
       Level.high => C.high,
       Level.low => C.low,
+      Level.belowTarget => C.low,
       Level.normal => C.text,
       null => C.textMuted,
     };
@@ -31,7 +32,9 @@ class ValueText extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (lvl == Level.high || lvl == Level.low) ...[
+        if (lvl == Level.high ||
+            lvl == Level.low ||
+            lvl == Level.belowTarget) ...[
           Icon(lvl == Level.high ? Mdi.arrowUpBold : Mdi.arrowDownBold,
               size: variant == TextVariant.display ? 24 : 16, color: color),
           const SizedBox(width: 2),

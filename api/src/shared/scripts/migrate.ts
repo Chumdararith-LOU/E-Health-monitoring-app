@@ -1,7 +1,7 @@
 import { config } from '../../config';
-import { getDb, runMigrations } from '../db';
+import { closeDb, getDb, runMigrations } from '../db';
 
 const db = getDb();
-runMigrations(db);
-db.$client.close();
-console.log(`migrated ${config.DB_FILE}`);
+await runMigrations(db);
+await closeDb(db);
+console.log(`migrated ${config.DATABASE_URL ? 'postgres' : config.DB_FILE}`);

@@ -18,15 +18,14 @@ function dbOf(req: Request): Db {
   return (getter ?? getDb)();
 }
 
-function loadNormalRanges(db: Db): Record<string, NormalRange> {
-  const rows = db
+async function loadNormalRanges(db: Db): Promise<Record<string, NormalRange>> {
+  const rows = await db
     .select({
       id: customFields.id,
       normalMin: customFields.normalMin,
       normalMax: customFields.normalMax,
     })
-    .from(customFields)
-    .all();
+    .from(customFields);
 
   const ranges: Record<string, NormalRange> = {};
   for (const row of rows) {
@@ -67,12 +66,12 @@ reportsRouter.get(
   requireAuth,
   requirePatientAccess(),
   validate({ query: summaryQuery }),
-  (req, res) => {
+  async (req, res) => {
     const db = dbOf(req);
     const { days, from, to } = req.query as unknown as z.infer<typeof summaryQuery>;
     const patientId = req.params.patientId as string;
-    const readings = listReadings(db, patientId);
-    const ranges = loadNormalRanges(db);
+    const readings = await listReadings(db, patientId);
+    const ranges = await loadNormalRanges(db);
     res.json(computeSummary({ patientId, days, from, to, readings, ranges }));
   },
 );
@@ -91,10 +90,10 @@ reportsRouter.get(
   requireAuth,
   requirePatientAccess(),
   validate({ query: seriesQuery }),
-  (req, res) => {
+  async (req, res) => {
     const { field, days, from, to } = req.query as unknown as z.infer<typeof seriesQuery>;
     const patientId = req.params.patientId as string;
-    const readings = listReadings(dbOf(req), patientId);
+    const readings = await listReadings(dbOf(req), patientId);
     res.json(
       computeSeries({
         patientId,

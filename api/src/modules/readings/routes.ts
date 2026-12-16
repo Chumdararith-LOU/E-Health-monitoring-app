@@ -2,7 +2,7 @@
 // Every patient route runs requireAuth + requirePatientAccess; admin field writes run requireRole('admin').
 
 import type { AuthUser, CustomFieldDto, ReadingDto } from '@ehealth/types';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { type Request, Router } from 'express';
 import { z } from 'zod';
 import { requirePatientAccess } from '../../shared/access';
@@ -43,18 +43,17 @@ function phnomPenhDay(iso: string): string {
   }).format(new Date(iso));
 }
 
-function hydrateReadings(db: Db, rows: (typeof readings.$inferSelect)[]): ReadingDto[] {
+async function hydrateReadings(db: Db, rows: (typeof readings.$inferSelect)[]): Promise<ReadingDto[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
-  const valRows = db
+  const valRows = await db
     .select({
       readingId: readingValues.readingId,
       fieldKey: readingValues.fieldKey,
       value: readingValues.value,
     })
     .from(readingValues)
-    .where(inArray(readingValues.readingId, ids))
-    .all();
+    .where(inArray(readingValues.readingId, ids));
 
   const byId = new Map<string, Record<string, number>>();
   for (const v of valRows) {
@@ -80,17 +79,17 @@ function hydrateReadings(db: Db, rows: (typeof readings.$inferSelect)[]): Readin
   }));
 }
 
-function validateReadingValues(
+async function validateReadingValues(
   db: Db,
   values: Record<string, number>,
   allowArchivedKeys: ReadonlySet<string> = new Set(),
-): void {
+): Promise<void> {
   const keys = Object.keys(values);
   if (keys.length === 0) {
     throw badRequest('validation_failed', 'errors.validation_failed');
   }
 
-  const fieldRows = db.select().from(customFields).where(inArray(customFields.id, keys)).all();
+  const fieldRows = await db.select().from(customFields).where(inArray(customFields.id, keys));
   const fieldMap = new Map(fieldRows.map((f) => [f.id, f]));
 
   for (const key of keys) {
@@ -114,19 +113,20 @@ function validateReadingValues(
   }
 }
 
-function listFieldsWithUsage(db: Db, includeArchived: boolean): CustomFieldDto[] {
+async function listFieldsWithUsage(db: Db, includeArchived: boolean): Promise<CustomFieldDto[]> {
   const rows = includeArchived
-    ? db.select().from(customFields).all()
-    : db.select().from(customFields).where(eq(customFields.active, true)).all();
+    ? await db.select().from(customFields)
+    : await db.select().from(customFields).where(eq(customFields.active, true));
 
-  const counts = db
+  const counts = await db
     .select({
       fieldKey: readingValues.fieldKey,
       n: sql<number>`count(*)`,
     })
     .from(readingValues)
-    .groupBy(readingValues.fieldKey)
-    .all();
+    .innerJoin(readings, eq(readingValues.readingId, readings.id))
+    .where(isNull(readings.deletedAt))
+    .groupBy(readingValues.fieldKey);
   const countMap = new Map(counts.map((c) => [c.fieldKey, Number(c.n)]));
 
   return rows.map((f) => ({
@@ -167,7 +167,7 @@ readingsRouter.get(
   requireAuth,
   requirePatientAccess(),
   validate({ query: listReadingsQuery }),
-  (req, res) => {
+  async (req, res) => {
     const db = dbOf(req);
     const patientId = req.params.patientId as string;
     const { from, to, limit } = req.query as unknown as z.infer<typeof listReadingsQuery>;
@@ -176,12 +176,11 @@ readingsRouter.get(
       throw badRequest('validation_failed', 'errors.validation_failed');
     }
 
-    const allRows = db
+    const allRows = await db
       .select()
       .from(readings)
-      .where(eq(readings.patientId, patientId))
-      .orderBy(desc(readings.measuredAt))
-      .all();
+      .where(and(eq(readings.patientId, patientId), isNull(readings.deletedAt)))
+      .orderBy(desc(readings.measuredAt));
 
     const filtered = allRows.filter((r) => {
       const day = phnomPenhDay(r.measuredAt);
@@ -190,7 +189,7 @@ readingsRouter.get(
       return true;
     });
 
-    res.json({ readings: hydrateReadings(db, filtered.slice(0, limit)) });
+    res.json({ readings: await hydrateReadings(db, filtered.slice(0, limit)) });
   },
 );
 
@@ -207,7 +206,7 @@ readingsRouter.post(
   requireAuth,
   requirePatientAccess(),
   validate({ body: createReadingBody }),
-  (req, res) => {
+  async (req, res) => {
     const user = req.user!;
     const patientId = req.params.patientId as string;
     if (!canWriteReading(user, patientId)) {
@@ -216,39 +215,36 @@ readingsRouter.post(
 
     const db = dbOf(req);
     const body = req.body as z.infer<typeof createReadingBody>;
-    validateReadingValues(db, body.values);
+    await validateReadingValues(db, body.values);
 
     const id = newId();
     const now = new Date().toISOString();
     const measuredAt = body.measuredAt ?? now;
 
-    db.transaction((tx) => {
-      tx.insert(readings)
-        .values({
-          id,
-          patientId,
-          enteredBy: user.id,
-          measuredAt,
-          method: body.method,
-          note: body.note ?? null,
-          photoUri: body.photoUri ?? null,
-          createdAt: now,
-        })
-        .run();
+    await db.transaction(async (tx) => {
+      await tx.insert(readings).values({
+        id,
+        patientId,
+        enteredBy: user.id,
+        measuredAt,
+        method: body.method,
+        note: body.note ?? null,
+        photoUri: body.photoUri ?? null,
+        createdAt: now,
+        updatedAt: now,
+      });
 
-      tx.insert(readingValues)
-        .values(
-          Object.entries(body.values).map(([fieldKey, value]) => ({
-            readingId: id,
-            fieldKey,
-            value,
-          })),
-        )
-        .run();
+      await tx.insert(readingValues).values(
+        Object.entries(body.values).map(([fieldKey, value]) => ({
+          readingId: id,
+          fieldKey,
+          value,
+        })),
+      );
     });
 
-    const created = db.select().from(readings).where(eq(readings.id, id)).get()!;
-    res.status(201).json(hydrateReadings(db, [created])[0]);
+    const [created] = await db.select().from(readings).where(eq(readings.id, id));
+    res.status(201).json((await hydrateReadings(db, [created]))[0]);
   },
 );
 
@@ -267,16 +263,17 @@ readingsRouter.put(
   requireAuth,
   requirePatientAccess(),
   validate({ body: updateReadingBody }),
-  (req, res) => {
+  async (req, res) => {
     const db = dbOf(req);
     const patientId = req.params.patientId as string;
     const readingId = req.params.readingId as string;
 
-    const existing = db
+    const [existing] = await db
       .select()
       .from(readings)
-      .where(and(eq(readings.id, readingId), eq(readings.patientId, patientId)))
-      .get();
+      .where(
+        and(eq(readings.id, readingId), eq(readings.patientId, patientId), isNull(readings.deletedAt)),
+      );
     if (!existing) throw notFound();
 
     if (!canModifyReading(req.user!, patientId, existing.enteredBy)) {
@@ -285,44 +282,39 @@ readingsRouter.put(
 
     const body = req.body as z.infer<typeof updateReadingBody>;
     if (body.values !== undefined) {
-      const existingKeys = new Set(
-        db
-          .select({ fieldKey: readingValues.fieldKey })
-          .from(readingValues)
-          .where(eq(readingValues.readingId, readingId))
-          .all()
-          .map((r) => r.fieldKey),
-      );
-      validateReadingValues(db, body.values, existingKeys);
+      const existingValRows = await db
+        .select({ fieldKey: readingValues.fieldKey })
+        .from(readingValues)
+        .where(eq(readingValues.readingId, readingId));
+      const existingKeys = new Set(existingValRows.map((r) => r.fieldKey));
+      await validateReadingValues(db, body.values, existingKeys);
     }
 
     const now = new Date().toISOString();
-    db.transaction((tx) => {
-      tx.update(readings)
+    await db.transaction(async (tx) => {
+      await tx
+        .update(readings)
         .set({
           measuredAt: body.measuredAt ?? existing.measuredAt,
           note: body.note === undefined ? existing.note : body.note,
           updatedAt: now,
         })
-        .where(eq(readings.id, readingId))
-        .run();
+        .where(eq(readings.id, readingId));
 
       if (body.values !== undefined) {
-        tx.delete(readingValues).where(eq(readingValues.readingId, readingId)).run();
-        tx.insert(readingValues)
-          .values(
-            Object.entries(body.values).map(([fieldKey, value]) => ({
-              readingId,
-              fieldKey,
-              value,
-            })),
-          )
-          .run();
+        await tx.delete(readingValues).where(eq(readingValues.readingId, readingId));
+        await tx.insert(readingValues).values(
+          Object.entries(body.values).map(([fieldKey, value]) => ({
+            readingId,
+            fieldKey,
+            value,
+          })),
+        );
       }
     });
 
-    const updated = db.select().from(readings).where(eq(readings.id, readingId)).get()!;
-    res.json(hydrateReadings(db, [updated])[0]);
+    const [updated] = await db.select().from(readings).where(eq(readings.id, readingId));
+    res.json((await hydrateReadings(db, [updated]))[0]);
   },
 );
 
@@ -330,23 +322,28 @@ readingsRouter.delete(
   '/patients/:patientId/readings/:readingId',
   requireAuth,
   requirePatientAccess(),
-  (req, res) => {
+  async (req, res) => {
     const db = dbOf(req);
     const patientId = req.params.patientId as string;
     const readingId = req.params.readingId as string;
 
-    const existing = db
+    const [existing] = await db
       .select()
       .from(readings)
-      .where(and(eq(readings.id, readingId), eq(readings.patientId, patientId)))
-      .get();
+      .where(
+        and(eq(readings.id, readingId), eq(readings.patientId, patientId), isNull(readings.deletedAt)),
+      );
     if (!existing) throw notFound();
 
     if (!canModifyReading(req.user!, patientId, existing.enteredBy)) {
       throw forbidden();
     }
 
-    db.delete(readings).where(eq(readings.id, readingId)).run();
+    const now = new Date().toISOString();
+    await db
+      .update(readings)
+      .set({ deletedAt: now, updatedAt: now })
+      .where(eq(readings.id, readingId));
     res.status(204).end();
   },
 );
@@ -360,9 +357,9 @@ const listFieldsQuery = z.object({
     .transform((v) => v === 'true'),
 });
 
-readingsRouter.get('/fields', requireAuth, validate({ query: listFieldsQuery }), (req, res) => {
+readingsRouter.get('/fields', requireAuth, validate({ query: listFieldsQuery }), async (req, res) => {
   const { includeArchived } = req.query as unknown as z.infer<typeof listFieldsQuery>;
-  res.json({ fields: listFieldsWithUsage(dbOf(req), Boolean(includeArchived)) });
+  res.json({ fields: await listFieldsWithUsage(dbOf(req), Boolean(includeArchived)) });
 });
 
 const createFieldBody = z
@@ -392,32 +389,33 @@ readingsRouter.post(
   requireAuth,
   requireRole('admin'),
   validate({ body: createFieldBody }),
-  (req, res) => {
+  async (req, res) => {
     const db = dbOf(req);
     const body = req.body as z.infer<typeof createFieldBody>;
     const id = body.id ?? slugifyFieldId(body.nameEn);
     if (!id) throw badRequest('validation_failed', 'errors.validation_failed');
 
-    const exists = db.select({ id: customFields.id }).from(customFields).where(eq(customFields.id, id)).get();
+    const [exists] = await db
+      .select({ id: customFields.id })
+      .from(customFields)
+      .where(eq(customFields.id, id));
     if (exists) throw conflict();
 
-    db.insert(customFields)
-      .values({
-        id,
-        nameEn: body.nameEn,
-        nameKm: body.nameKm,
-        unit: body.unit,
-        decimals: body.decimals,
-        minValue: body.minValue,
-        maxValue: body.maxValue,
-        normalMin: body.normalMin ?? null,
-        normalMax: body.normalMax ?? null,
-        builtIn: false,
-        active: true,
-      })
-      .run();
+    await db.insert(customFields).values({
+      id,
+      nameEn: body.nameEn,
+      nameKm: body.nameKm,
+      unit: body.unit,
+      decimals: body.decimals,
+      minValue: body.minValue,
+      maxValue: body.maxValue,
+      normalMin: body.normalMin ?? null,
+      normalMax: body.normalMax ?? null,
+      builtIn: false,
+      active: true,
+    });
 
-    const created = listFieldsWithUsage(db, true).find((f) => f.id === id)!;
+    const created = (await listFieldsWithUsage(db, true)).find((f) => f.id === id)!;
     res.status(201).json(created);
   },
 );
@@ -439,10 +437,10 @@ readingsRouter.put(
   requireAuth,
   requireRole('admin'),
   validate({ body: updateFieldBody }),
-  (req, res) => {
+  async (req, res) => {
     const db = dbOf(req);
     const fieldId = req.params.fieldId as string;
-    const existing = db.select().from(customFields).where(eq(customFields.id, fieldId)).get();
+    const [existing] = await db.select().from(customFields).where(eq(customFields.id, fieldId));
     if (!existing) throw notFound();
 
     const body = req.body as z.infer<typeof updateFieldBody>;
@@ -456,11 +454,11 @@ readingsRouter.put(
       throw badRequest('validation_failed', 'errors.validation_failed');
     }
 
-    const used = db
+    const [used] = await db
       .select({ n: sql<number>`count(*)` })
       .from(readingValues)
-      .where(eq(readingValues.fieldKey, fieldId))
-      .get();
+      .innerJoin(readings, eq(readingValues.readingId, readings.id))
+      .where(and(eq(readingValues.fieldKey, fieldId), isNull(readings.deletedAt)));
     const usedCount = Number(used?.n ?? 0);
     if (
       usedCount > 0 &&
@@ -470,7 +468,8 @@ readingsRouter.put(
       throw conflict('field_in_use', 'errors.conflict');
     }
 
-    db.update(customFields)
+    await db
+      .update(customFields)
       .set({
         nameEn: body.nameEn ?? existing.nameEn,
         nameKm: body.nameKm ?? existing.nameKm,
@@ -481,11 +480,11 @@ readingsRouter.put(
         normalMin: body.normalMin === undefined ? existing.normalMin : body.normalMin,
         normalMax: body.normalMax === undefined ? existing.normalMax : body.normalMax,
         active: body.active ?? existing.active,
+        updatedAt: new Date().toISOString(),
       })
-      .where(eq(customFields.id, fieldId))
-      .run();
+      .where(eq(customFields.id, fieldId));
 
-    const updated = listFieldsWithUsage(db, true).find((f) => f.id === fieldId)!;
+    const updated = (await listFieldsWithUsage(db, true)).find((f) => f.id === fieldId)!;
     res.json(updated);
   },
 );
