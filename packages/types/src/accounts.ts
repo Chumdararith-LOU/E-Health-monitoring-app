@@ -50,3 +50,33 @@ export interface ChangePasswordInput {
 }
 
 export type MeResponse = UserDto;
+
+// ---- admin ----
+
+export interface AdminUserDto extends UserDto {
+  suspendedAt: string | null;
+  createdAt: string;
+}
+
+export interface SuspendUserInput {
+  suspended: boolean;
+}
+
+export interface AdminLinkDto {
+  id: string;
+  permission: 'read' | 'write';
+  status: 'active' | 'pending' | 'revoked';
+  createdAt: string;
+  person: {
+    id: string;
+    nameEn: string;
+    nameKm: string;
+    email: string | null;
+    phone: string | null;
+  };
+}
+
+export interface AdminUserLinksDto {
+  sharesWith: AdminLinkDto[]; // people who can see this user's data
+  hasAccessTo: AdminLinkDto[]; // people whose data this user can see
+}

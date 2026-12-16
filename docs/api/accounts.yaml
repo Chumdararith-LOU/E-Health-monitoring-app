@@ -268,27 +268,30 @@ passwordChange:
 
 # ---- PLANNED: described here first, not implemented yet. `pnpm api:mock` serves the examples. ----
 
-# US-02: admin users and roles
+# US-02: admin. Admin accounts are made by command, not through the API.
 adminUsers:
   get:
     tags: [accounts]
     operationId: listUsers
-    summary: '[Planned] List all users (US-02)'
-    description: Admin only. `requireRole('admin')`.
+    summary: Search accounts (admin)
+    description: Admin only. Connections are not included; open one account to see them.
     parameters:
-      - name: role
-        in: query
-        required: false
-        schema:
-          $ref: './common.yaml#/schemas/Role'
       - name: q
         in: query
         required: false
         description: Part of a name, phone or email
         schema: { type: string }
+      - name: limit
+        in: query
+        required: false
+        schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+      - name: offset
+        in: query
+        required: false
+        schema: { type: integer, minimum: 0, default: 0 }
     responses:
       '200':
-        description: All matching users
+        description: Matching accounts, by name
         content:
           application/json:
             schema:
@@ -299,9 +302,6 @@ adminUsers:
                   type: array
                   items:
                     $ref: '#/schemas/AdminUser'
-            example:
-              users:
-                - { id: d1, role: user, nameEn: Dr. Lim Bunthoeun, nameKm: វេជ្ជ. លឹម ប៊ុនធឿន, email: null, phone: 023 900 100, emailVerified: true, linkCount: 8 }
       '401':
         $ref: './common.yaml#/responses/Unauthorized'
       '403':
@@ -310,12 +310,11 @@ adminUsers:
 adminUserById:
   patch:
     tags: [accounts]
-    operationId: changeUserRole
-    summary: '[Planned] Change the role of a user (US-02)'
+    operationId: suspendUser
+    summary: Suspend or restore an account (admin)
     description: |
-      Admin only. An admin cannot change their own role.
-      US-02 says the change applies at the next request. Today the role is read from the login token (valid 7 days),
-      so this also needs a change in the shared `requireAuth` (platform owner).
+      A suspended account cannot sign in (`403 account_suspended`) and its existing tokens are refused
+      (`401 account_suspended`). Its data and connections are kept. Admins cannot be suspended.
     parameters:
       - name: userId
         in: path
@@ -326,27 +325,90 @@ adminUserById:
       content:
         application/json:
           schema:
-            $ref: '#/schemas/ChangeRoleInput'
-          example: { role: admin }
+            type: object
+            required: [suspended]
+            properties:
+              suspended: { type: boolean }
+          example: { suspended: true }
     responses:
       '200':
-        description: The updated user
+        description: The updated account
         content:
           application/json:
             schema:
-              $ref: '#/schemas/User'
+              $ref: '#/schemas/AdminUser'
       '400':
         $ref: './common.yaml#/responses/BadRequest'
       '401':
         $ref: './common.yaml#/responses/Unauthorized'
       '403':
-        description: Not an admin (`forbidden`), or changing your own role
+        description: Not an admin (`forbidden`), or the account is an admin
         content:
           application/json:
             schema:
               $ref: './common.yaml#/schemas/ApiError'
             example:
-              error: { code: cannot_change_own_role, messageKey: errors.cannot_change_own_role }
+              error: { code: cannot_suspend_admin, messageKey: errors.cannot_suspend_admin }
+      '404':
+        $ref: './common.yaml#/responses/NotFound'
+
+adminUserLinks:
+  get:
+    tags: [accounts]
+    operationId: listUserConnections
+    summary: The connections of one account (admin)
+    description: Admin only. Removed links are not listed. There is deliberately no list of all connections.
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Who sees this account's data, and whose data this account sees
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sharesWith, hasAccessTo]
+              properties:
+                sharesWith:
+                  type: array
+                  items:
+                    $ref: '#/schemas/AdminLink'
+                hasAccessTo:
+                  type: array
+                  items:
+                    $ref: '#/schemas/AdminLink'
+      '401':
+        $ref: './common.yaml#/responses/Unauthorized'
+      '403':
+        $ref: './common.yaml#/responses/Forbidden'
+      '404':
+        $ref: './common.yaml#/responses/NotFound'
+
+adminUserLinkById:
+  delete:
+    tags: [accounts]
+    operationId: cutConnection
+    summary: Cut one connection of an account (admin)
+    description: The link gets status `revoked` and access ends at once. It must belong to this account.
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: { type: string }
+      - name: linkId
+        in: path
+        required: true
+        schema: { type: string }
+    responses:
+      '204':
+        description: Removed
+      '401':
+        $ref: './common.yaml#/responses/Unauthorized'
+      '403':
+        $ref: './common.yaml#/responses/Forbidden'
       '404':
         $ref: './common.yaml#/responses/NotFound'
 
@@ -564,39 +626,6 @@ linkById:
       '404':
         $ref: './common.yaml#/responses/NotFound'
 
-adminLinks:
-  get:
-    tags: [accounts]
-    operationId: listAllLinks
-    summary: '[Planned] All care-team links (US-03)'
-    description: Admin only.
-    responses:
-      '200':
-        description: Links
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [links]
-              properties:
-                links:
-                  type: array
-                  items:
-                    $ref: '#/schemas/Link'
-            example:
-              links:
-                - id: link-d1-p1
-                  patient: { id: p1, nameEn: Sok Chantha, nameKm: សុខ ចន្ថា }
-                  user: { id: d1, nameEn: Dr. Lim Bunthoeun, nameKm: វេជ្ជ. លឹម ប៊ុនធឿន }
-                  relation: doctor
-                  status: active
-                  initiatedByPatient: true
-                  createdAt: '2026-12-08T01:00:00.000Z'
-      '401':
-        $ref: './common.yaml#/responses/Unauthorized'
-      '403':
-        $ref: './common.yaml#/responses/Forbidden'
-
 myPatients:
   get:
     tags: [accounts]
@@ -781,15 +810,27 @@ schemas:
     allOf:
       - $ref: '#/schemas/User'
       - type: object
-        required: [linkCount]
+        required: [suspendedAt, createdAt]
         properties:
-          linkCount: { type: integer, description: Active links }
-  ChangeRoleInput:
+          suspendedAt: { type: [string, 'null'], format: date-time }
+          createdAt: { type: string, format: date-time }
+  AdminLink:
     type: object
-    required: [role]
+    required: [id, person, permission, status, createdAt]
     properties:
-      role:
-        $ref: './common.yaml#/schemas/Role'
+      id: { type: string }
+      person:
+        type: object
+        required: [id, nameEn, nameKm, email, phone]
+        properties:
+          id: { type: string }
+          nameEn: { type: string }
+          nameKm: { type: string }
+          email: { type: [string, 'null'] }
+          phone: { type: [string, 'null'] }
+      permission: { type: string, enum: [read, write] }
+      status: { type: string, enum: [active, pending] }
+      createdAt: { type: string, format: date-time }
   Relation:
     type: string
     enum: [doctor, caretaker, family]

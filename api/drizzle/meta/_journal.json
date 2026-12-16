@@ -22,6 +22,13 @@
       "when": 1797434110224,
       "tag": "0002_square_aaron_stack",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797434916831,
+      "tag": "0003_thankful_cloak",
+      "breakpoints": true
     }
   ]
 }

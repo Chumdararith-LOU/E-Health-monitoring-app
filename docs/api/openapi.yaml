@@ -47,8 +47,10 @@ paths:
     $ref: './accounts.yaml#/adminUsers'
   /admin/users/{userId}:
     $ref: './accounts.yaml#/adminUserById'
-  /admin/links:
-    $ref: './accounts.yaml#/adminLinks'
+  /admin/users/{userId}/links:
+    $ref: './accounts.yaml#/adminUserLinks'
+  /admin/users/{userId}/links/{linkId}:
+    $ref: './accounts.yaml#/adminUserLinkById'
   /patients/{patientId}/invite-codes:
     $ref: './accounts.yaml#/inviteCodes'
   /invite-codes/redeem:

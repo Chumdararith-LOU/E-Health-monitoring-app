@@ -12,7 +12,8 @@
     "db:migrate": "tsx src/shared/scripts/migrate.ts",
     "db:seed": "tsx src/shared/scripts/seed.ts",
     "db:reset": "tsx src/shared/scripts/reset.ts",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "admin:create": "tsx src/modules/accounts/create-admin-cli.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.2.15",

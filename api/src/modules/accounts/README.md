@@ -53,3 +53,10 @@ Error keys the apps must translate: `errors.invalid_credentials`, `errors.email_
 - Two account roles: `user` and `admin`.
 - Who may see or log someone's data comes from `patient_links`, not from the role. `permission` is `read` or `write`.
 - Other modules use `canViewPatient` / `canWritePatient` from `index.ts` (or `requirePatientAccess` for viewing).
+
+## Admin
+
+- Make an admin: `pnpm --filter @ehealth/api admin:create you@example.com "Your Name"` (stop `pnpm dev` first with the embedded database). There is no API for it.
+- `GET /admin/users`, `PATCH /admin/users/:id { suspended }`, `GET /admin/users/:id/links`, `DELETE /admin/users/:id/links/:linkId`.
+- Suspension is checked on every signed-in request, through `registerAccountCheck` in `shared/auth.ts`.
+- New error keys for the apps: `errors.account_suspended`, `errors.cannot_suspend_admin`.

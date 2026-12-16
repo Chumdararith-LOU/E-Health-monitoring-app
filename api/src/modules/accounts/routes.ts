@@ -7,8 +7,9 @@ import { type Request, Router } from 'express';
 import { z } from 'zod';
 import { requireAuth, signToken } from '../../shared/auth';
 import { type Db, getDb } from '../../shared/db';
-import { AppError, badRequest, conflict, unauthorized } from '../../shared/errors';
+import { AppError, badRequest, conflict, forbidden, unauthorized } from '../../shared/errors';
 import { validate } from '../../shared/validate';
+import { adminRouter } from './admin-routes';
 import { consumeCode } from './codes';
 import { sendVerificationCode } from './email-verification';
 import { DUMMY_HASH, hashPassword, verifyPassword } from './password';
@@ -17,6 +18,7 @@ import { rateLimit } from './rate-limit';
 import { users } from './schema';
 
 export const accountsRouter = Router();
+accountsRouter.use('/admin/users', adminRouter);
 
 function dbOf(req: Request): Db {
   const getter = req.app.locals.getDb as (() => Db) | undefined;
@@ -148,6 +150,8 @@ accountsRouter.post('/auth/login', loginLimit, validate({ body: loginBody }), as
   // Same work and the same answer for "no such user" and "wrong password".
   const ok = await verifyPassword(body.password, row?.passwordHash ?? DUMMY_HASH);
   if (!row || !ok) throw unauthorized('invalid_credentials', 'errors.invalid_credentials');
+  // checked after the password, so only the owner learns the account is suspended
+  if (row.suspendedAt) throw forbidden('account_suspended', 'errors.account_suspended');
 
   res.json(await toAuthResponse(row));
 });

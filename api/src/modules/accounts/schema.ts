@@ -16,6 +16,7 @@ export const users = pgTable(
     email: text('email').unique(),
     passwordHash: text('password_hash').notNull(),
     emailVerifiedAt: text('email_verified_at'), // null until the email code is confirmed
+    suspendedAt: text('suspended_at'), // set by an admin; the account cannot sign in or use the API
     preferredLang: text('preferred_lang', { enum: ['km', 'en'] }).notNull().default('km'),
     age: integer('age'),
     conditionsEn: text('conditions_en'),
