@@ -5,13 +5,13 @@ import { patientLinks } from './schema';
 import { seedAccounts } from './seed';
 
 export { accountsRouter } from './routes';
-export { doctorNotes, inviteCodes, patientLinks, users } from './schema';
+export { authCodes, doctorNotes, inviteCodes, patientLinks, users } from './schema';
 
 export function startup(db: Db): void {
   registerAccessChecker(async (user, patientId) => {
     if (user.role === 'admin') return true;
     if (user.role === 'patient') return user.id === patientId;
-    const row = db
+    const rows = await db
       .select({ id: patientLinks.id })
       .from(patientLinks)
       .where(
@@ -20,12 +20,11 @@ export function startup(db: Db): void {
           eq(patientLinks.userId, user.id),
           eq(patientLinks.status, 'active'),
         ),
-      )
-      .get();
-    return Boolean(row);
+      );
+    return rows.length > 0;
   });
 }
 
-export function seed(db: Db): void {
-  seedAccounts(db);
+export async function seed(db: Db): Promise<void> {
+  await seedAccounts(db);
 }

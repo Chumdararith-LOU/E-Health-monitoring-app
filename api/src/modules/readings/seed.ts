@@ -148,13 +148,13 @@ const PROFILES: SeedProfile[] = [
   },
 ];
 
-export function ensureBuiltInFields(db: Db): void {
-  db.insert(customFields).values(BUILT_IN_FIELDS).onConflictDoNothing().run();
+export async function ensureBuiltInFields(db: Db): Promise<void> {
+  await db.insert(customFields).values(BUILT_IN_FIELDS).onConflictDoNothing();
 }
 
-export function seedReadings(db: Db, now = new Date()): void {
-  ensureBuiltInFields(db);
-  db.insert(customFields).values(DEMO_CUSTOM_FIELDS).onConflictDoNothing().run();
+export async function seedReadings(db: Db, now = new Date()): Promise<void> {
+  await ensureBuiltInFields(db);
+  await db.insert(customFields).values(DEMO_CUSTOM_FIELDS).onConflictDoNothing();
 
   const rand = mulberry32(20261125);
   const readingRows: (typeof readings.$inferInsert)[] = [];
@@ -206,14 +206,15 @@ export function seedReadings(db: Db, now = new Date()): void {
     }
   }
 
-  db.transaction((tx) => {
+  await db.transaction(async (tx) => {
     if (readingRows.length > 0) {
-      tx.insert(readings).values(readingRows).onConflictDoNothing().run();
+      await tx.insert(readings).values(readingRows).onConflictDoNothing();
     }
     if (valueRows.length > 0) {
-      tx.insert(readingValues).values(valueRows).onConflictDoNothing().run();
+      await tx.insert(readingValues).values(valueRows).onConflictDoNothing();
     }
-    tx.insert(reminders)
+    await tx
+      .insert(reminders)
       .values(
         PROFILES.map((p) => ({
           patientId: p.patientId,
@@ -221,7 +222,6 @@ export function seedReadings(db: Db, now = new Date()): void {
           minutesAfterMidnight: 6 * 60 + 30,
         })),
       )
-      .onConflictDoNothing()
-      .run();
+      .onConflictDoNothing();
   });
 }
