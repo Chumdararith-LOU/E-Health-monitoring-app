@@ -82,8 +82,10 @@ class ParseGlucose(unittest.TestCase):
         self.assertEqual(r.values, {"glucose": 6.5, "unit": "mmol/L"})
 
     def test_unit_noise_is_still_recognised(self):
-        r = parse_glucose([T("118", 100, 100, h=80), T("mg/d1", 200, 300, h=14)])
-        self.assertEqual(r.values["unit"], "mg/dL")
+        for noisy in ("mg/d1", "mgldL", "mg/d"):
+            r = parse_glucose([T("118", 100, 100, h=80), T(noisy, 200, 300, h=14)])
+            self.assertEqual(r.values["unit"], "mg/dL")
+            self.assertEqual(r.flagged, set())
 
     def test_unit_missing_is_guessed_and_flagged(self):
         r = parse_glucose([T("118", 100, 100, h=80)])
