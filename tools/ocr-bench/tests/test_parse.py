@@ -66,6 +66,12 @@ class ParseBp(unittest.TestCase):
         tokens = bp_screen() + [T("24", 300, 300, h=12)]  # a date or battery figure
         self.assertEqual(parse_bp(tokens).values, {"systolic": 132, "diastolic": 84, "pulse": 72})
 
+    def test_omron_smaller_pulse_and_trailing_bar(self):
+        tokens = [T("140|", 200, 10, h=60), T("90", 200, 90, h=60), T("98", 210, 170, h=27), T("120", 300, 40, h=14)]
+        r = parse_bp(tokens)
+        self.assertEqual(r.values, {"systolic": 140, "diastolic": 90, "pulse": 98})
+        self.assertFalse(r.fallback)
+
     def test_nothing_read(self):
         r = parse_bp([])
         self.assertTrue(r.fallback)

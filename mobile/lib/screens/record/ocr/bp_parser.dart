@@ -8,8 +8,11 @@ import 'dart:math' as math;
 
 import '../../../data/ranges.dart';
 import '../../../data/types.dart';
-import 'glucose_parser.dart' show lowConfidence, tallRatio;
+import 'glucose_parser.dart' show lowConfidence;
 import 'ocr_token.dart';
+
+/// Pulse on Omron/Microlife BP monitors is ~40–50% the height of SYS/DIA.
+const double _bpTallRatio = 0.35;
 
 class BpResult {
   const BpResult({
@@ -66,7 +69,7 @@ class _Num {
 }
 
 _Num? _number(OcrToken tok) {
-  final t = tok.text.trim();
+  final t = tok.text.trim().replaceAll(RegExp(r'[.,:|]+$'), '');
   if (_num.hasMatch(t)) return _Num(tok, double.parse(t.replaceAll(',', '.')), false);
   if (_lookalikeChars.hasMatch(t) && _hasDigit.hasMatch(t)) {
     final fixed = t.split('').map((c) => _lookalike[c] ?? c).join();
@@ -79,7 +82,7 @@ List<_Num> _tallNumbers(List<OcrToken> tokens) {
   final found = [for (final t in tokens) _number(t)].whereType<_Num>().toList();
   if (found.isEmpty) return found;
   final tallest = found.map((n) => n.token.h).reduce(math.max);
-  return found.where((n) => n.token.h >= tallRatio * tallest).toList();
+  return found.where((n) => n.token.h >= _bpTallRatio * tallest).toList();
 }
 
 bool _overlap(OcrToken a, OcrToken b) => math.min(a.y + a.h, b.y + b.h) - math.max(a.y, b.y) > 0;
@@ -106,9 +109,11 @@ BpResult parseBp(List<OcrToken> tokens) {
     }
   }
 
-  // Labels missing or unreadable: top to bottom is SYS, DIA, PULSE.
-  if (assigned.length < 3 && nums.length == 3) {
-    final order = [0, 1, 2]..sort((a, b) => nums[a].token.cy.compareTo(nums[b].token.cy));
+  // Labels missing or misaligned: take the 3 tallest numbers, top to bottom = SYS, DIA, PULSE.
+  if (assigned.length < 3 && nums.length >= 3) {
+    final top3 = [for (var i = 0; i < nums.length; i++) i]
+      ..sort((a, b) => nums[b].token.h.compareTo(nums[a].token.h));
+    final order = top3.take(3).toList()..sort((a, b) => nums[a].token.cy.compareTo(nums[b].token.cy));
     assigned
       ..clear()
       ..['systolic'] = order[0]

@@ -81,6 +81,18 @@ void main() {
       expect(parseBp(tokens).values, {'systolic': 132, 'diastolic': 84, 'pulse': 72});
     });
 
+    test('Omron layout: smaller pulse (45% height) and trailing bar are read', () {
+      final tokens = [
+        tk('140|', 200, 10, h: 60),
+        tk('90', 200, 90, h: 60),
+        tk('98', 210, 170, h: 27),
+        tk('120', 300, 40, h: 14),
+      ];
+      final r = parseBp(tokens);
+      expect(r.values, {'systolic': 140, 'diastolic': 90, 'pulse': 98});
+      expect(r.fallback, isFalse);
+    });
+
     test('nothing read falls back', () {
       final r = parseBp(const []);
       expect(r.fallback, isTrue);
