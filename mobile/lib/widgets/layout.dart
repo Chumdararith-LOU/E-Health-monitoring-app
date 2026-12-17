@@ -4,11 +4,16 @@ import '../theme/icons.dart';
 import '../theme/tokens.dart';
 import 'app_text.dart';
 
-/// Puts [gap] between children. A SectionTitle sits closer to what follows it.
+/// Puts [gap] between children. SectionTitle and AppDivider sit closer to adjacent rows.
 List<Widget> gapped(List<Widget> items, [double gap = Sp.lg]) {
   final out = <Widget>[];
   for (var i = 0; i < items.length; i++) {
-    if (i > 0) out.add(SizedBox(height: items[i - 1] is SectionTitle ? gap - Sp.sm : gap));
+    if (i > 0) {
+      final h = (items[i] is AppDivider || items[i - 1] is AppDivider)
+          ? Sp.xs
+          : (items[i - 1] is SectionTitle ? gap - Sp.sm : gap);
+      out.add(SizedBox(height: h));
+    }
     out.add(items[i]);
   }
   return out;
@@ -203,11 +208,11 @@ class ListRow extends StatelessWidget {
     final content = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: Touch.min),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: Sp.sm),
+        padding: const EdgeInsets.symmetric(vertical: Sp.xs),
         child: Gap(
           gap: Sp.md,
           children: [
-            if (icon != null) Icon(icon, size: 23, color: iconColor ?? (danger ? C.danger : C.textMuted)),
+            if (icon != null) Icon(icon, size: 26, color: iconColor ?? (danger ? C.danger : C.textMuted)),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -218,7 +223,7 @@ class ListRow extends StatelessWidget {
               ),
             ),
             if (right != null) right!,
-            if (onTap != null && right == null) const Icon(Mdi.chevronRight, size: 21, color: C.textMuted),
+            if (onTap != null && right == null) const Icon(Mdi.chevronRight, size: 24, color: C.textMuted),
           ],
         ),
       ),

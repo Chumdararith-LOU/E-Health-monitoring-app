@@ -263,13 +263,13 @@ class _TabBar extends StatelessWidget {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Icon(on ? _tabIcons[t]!.$1 : _tabIcons[t]!.$2,
-                                    size: 24, color: color),
+                                    size: 26, color: color),
                                 Text(
                                   text,
                                   textAlign: TextAlign.center,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  style: appStyle(context, text, size: 12.5, weight: on ? W.semibold : W.medium, color: color),
+                                  style: appStyle(context, text, size: 13.5, weight: on ? W.semibold : W.medium, color: color),
                                 ),
                               ],
                             ),
