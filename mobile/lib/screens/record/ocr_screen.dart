@@ -25,6 +25,7 @@ import 'ocr/glucose_parser.dart';
 import 'ocr/image_crop.dart';
 import 'ocr/mlkit_reader.dart';
 import 'ocr/ocr_token.dart';
+import 'ocr/tflite_cropper.dart';
 import 'ocr/token_dump.dart';
 import 'reading_form_screen.dart';
 
@@ -50,6 +51,8 @@ class _OcrScreenState extends State<OcrScreen> {
   /// Created on first real photo, so demo photos and widget tests never start ML Kit.
   MlkitReader? _reader;
   MlkitReader get _ml => _reader ??= MlkitReader();
+  TfliteCropper? _cropper;
+  TfliteCropper get _yolo => _cropper ??= TfliteCropper();
 
   /// OCR spike (#70), debug builds only.
   bool _benchRunning = false;
@@ -59,6 +62,7 @@ class _OcrScreenState extends State<OcrScreen> {
   void dispose() {
     _timer?.cancel();
     _reader?.close();
+    _cropper?.close();
     super.dispose();
   }
 
@@ -72,25 +76,37 @@ class _OcrScreenState extends State<OcrScreen> {
     ));
   }
 
-  /// Reads [path] with ML Kit (center-cropped LCD first, then full frame) and parses with [parse].
+  /// Reads [path] with ML Kit (optional YOLO meter crop → center crop → full frame) and parses with [parse].
   Future<T?> _readWithCrop<T>(
     String path,
     T Function(List<OcrToken>) parse,
     bool Function(T) isFallback,
-    String label,
-  ) async {
+    String label, {
+    bool useYolo = false,
+  }) async {
     setState(() {
       _photo = path;
       _phase = _Phase.reading;
     });
-    String? croppedPath;
+    final temps = <String>[];
     try {
       List<OcrToken> tokens = const [];
       T? result;
-      croppedPath = await cropCenterToTemp(path);
-      if (croppedPath != null) {
-        tokens = await _ml.read(croppedPath);
-        result = parse(tokens);
+      if (useYolo) {
+        final yoloPath = await _yolo.cropMeter(path);
+        if (yoloPath != null) {
+          temps.add(yoloPath);
+          tokens = await _ml.read(yoloPath);
+          result = parse(tokens);
+        }
+      }
+      if (result == null || isFallback(result)) {
+        final centerPath = await cropCenterToTemp(path);
+        if (centerPath != null) {
+          temps.add(centerPath);
+          tokens = await _ml.read(centerPath);
+          result = parse(tokens);
+        }
       }
       if (result == null || isFallback(result)) {
         tokens = await _ml.read(path);
@@ -105,9 +121,9 @@ class _OcrScreenState extends State<OcrScreen> {
       if (kDebugMode) debugPrint('OCR $label failed: $e');
       return null;
     } finally {
-      if (croppedPath != null) {
+      for (final t in temps) {
         try {
-          await File(croppedPath).delete();
+          await File(t).delete();
         } catch (_) {}
       }
     }
@@ -120,6 +136,7 @@ class _OcrScreenState extends State<OcrScreen> {
       parseGlucose,
       (r) => r.fallback || r.mgdl == null,
       'glucose',
+      useYolo: true,
     );
     if (!mounted) return;
     final mgdl = result?.mgdl;
