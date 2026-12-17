@@ -1,0 +1,301 @@
+// Offline 7-segment BP monitor reader using assets/models/seven_seg_digit.tflite (Owner: Phak).
+// Segments dark 7-segment LCD digits with local-mean thresholding + connected components,
+// classifies each 24x24 inverted patch with SevenSegClassifier, and returns OcrTokens for parseBp().
+
+import 'dart:collection';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
+
+import 'ocr_token.dart';
+import 'seven_seg_classifier.dart';
+
+class SevenSegBpReader {
+  SevenSegBpReader([SevenSegClassifier? classifier]) : _classifier = classifier ?? SevenSegClassifier();
+
+  final SevenSegClassifier _classifier;
+
+  Future<List<OcrToken>> read(String imagePath) async {
+    final bytes = await File(imagePath).readAsBytes();
+    final codec = await ui.instantiateImageCodec(bytes);
+    final frame = await codec.getNextFrame();
+    final src = frame.image;
+    try {
+      final scale = 240.0 / math.max(src.width, src.height);
+      final w = math.max(32, (src.width * scale).round());
+      final h = math.max(32, (src.height * scale).round());
+      final gray = await _toGrayscale(src, w, h);
+      if (gray == null) return const [];
+
+      final mask = _adaptiveThreshold(gray, w, h);
+      final dil = _dilate(mask, w, h, rx: 0, ry: 2);
+      final boxes = _connectedDigitBoxes(dil, w, h);
+      if (boxes.isEmpty) return const [];
+
+      final rows = _groupRows(boxes);
+      final tokens = <OcrToken>[];
+      for (final rawRow in rows) {
+        // Keep only the tall digit-sized boxes in this row (drops small labels/icons).
+        final maxH = rawRow.map((b) => b.h).reduce(math.max);
+        var row = rawRow.where((b) => b.h >= 0.65 * maxH).toList();
+        // Drop any far-left BP indicator bar separated by a wide gap from the digits.
+        while (row.length >= 2 && (row[1].x - (row[0].x + row[0].w)) > 0.85 * maxH) {
+          row.removeAt(0);
+        }
+        if (row.length < 2) continue;
+        // On BP monitors, digits sit on the right; drop any remaining outlier when > 3 boxes.
+        while (row.length > 3) {
+          final leftGap = row[1].x - (row[0].x + row[0].w);
+          final rightGap = row[row.length - 1].x - (row[row.length - 2].x + row[row.length - 2].w);
+          if (leftGap >= rightGap) {
+            row.removeAt(0);
+          } else {
+            row.removeLast();
+          }
+        }
+        final buf = StringBuffer();
+        var confSum = 0.0;
+        var valid = true;
+        for (final b in row) {
+          // On 7-segment LCDs, only digit "1" is narrower than 0.34 * height.
+          if (b.w / b.h < 0.34) {
+            buf.write('1');
+            confSum += 85.0;
+            continue;
+          }
+          final patch = _extractPatch24(gray, w, h, b);
+          final pred = await _classifier.classify(patch);
+          if (pred == null) {
+            valid = false;
+            break;
+          }
+          buf.write(pred.digit);
+          confSum += pred.confidence * 100.0;
+        }
+        if (!valid) continue;
+        final minX = row.map((b) => b.x).reduce(math.min).toDouble();
+        final minY = row.map((b) => b.y).reduce(math.min).toDouble();
+        final maxX = row.map((b) => b.x + b.w).reduce(math.max).toDouble();
+        final maxY = row.map((b) => b.y + b.h).reduce(math.max).toDouble();
+        tokens.add(OcrToken(buf.toString(), minX, minY, maxX - minX, maxY - minY, confSum / row.length));
+      }
+      if (kDebugMode) debugPrint('SevenSegBpReader boxes=${boxes.length} rows=${rows.map((r) => r.length).toList()} tokens=$tokens');
+      return tokens;
+    } catch (e) {
+      if (kDebugMode) debugPrint('SevenSegBpReader failed: $e');
+      return const [];
+    } finally {
+      src.dispose();
+      codec.dispose();
+    }
+  }
+
+  Future<Float32List?> _toGrayscale(ui.Image src, int w, int h) async {
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    canvas.drawImageRect(
+      src,
+      ui.Rect.fromLTWH(0, 0, src.width.toDouble(), src.height.toDouble()),
+      ui.Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
+      ui.Paint(),
+    );
+    final resized = await recorder.endRecording().toImage(w, h);
+    final ByteData? rgba;
+    try {
+      rgba = await resized.toByteData(format: ui.ImageByteFormat.rawRgba);
+    } finally {
+      resized.dispose();
+    }
+    if (rgba == null) return null;
+    final b = rgba.buffer.asUint8List();
+    final out = Float32List(w * h);
+    for (var i = 0; i < w * h; i++) {
+      final p = i * 4;
+      out[i] = 0.299 * b[p] + 0.587 * b[p + 1] + 0.114 * b[p + 2];
+    }
+    return out;
+  }
+
+  Uint8List _adaptiveThreshold(Float32List gray, int w, int h) {
+    final r = math.max(8, math.min(w, h) ~/ 8);
+    final ii = Float64List((h + 1) * (w + 1));
+    for (var y = 0; y < h; y++) {
+      var rowSum = 0.0;
+      for (var x = 0; x < w; x++) {
+        rowSum += gray[y * w + x];
+        ii[(y + 1) * (w + 1) + (x + 1)] = ii[y * (w + 1) + (x + 1)] + rowSum;
+      }
+    }
+    final mask = Uint8List(w * h);
+    for (var y = 0; y < h; y++) {
+      final y0 = math.max(0, y - r);
+      final y1 = math.min(h, y + r + 1);
+      for (var x = 0; x < w; x++) {
+        final x0 = math.max(0, x - r);
+        final x1 = math.min(w, x + r + 1);
+        final sum = ii[y1 * (w + 1) + x1] -
+            ii[y0 * (w + 1) + x1] -
+            ii[y1 * (w + 1) + x0] +
+            ii[y0 * (w + 1) + x0];
+        final mean = sum / ((y1 - y0) * (x1 - x0));
+        if (gray[y * w + x] < mean - 18.0) mask[y * w + x] = 1;
+      }
+    }
+    return mask;
+  }
+
+  Uint8List _dilate(Uint8List src, int w, int h, {required int rx, required int ry}) {
+    final tmp = Uint8List(w * h);
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        if (src[y * w + x] == 0) continue;
+        final y0 = math.max(0, y - ry);
+        final y1 = math.min(h - 1, y + ry);
+        for (var ny = y0; ny <= y1; ny++) {
+          tmp[ny * w + x] = 1;
+        }
+      }
+    }
+    final out = Uint8List(w * h);
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        if (tmp[y * w + x] == 0) continue;
+        final x0 = math.max(0, x - rx);
+        final x1 = math.min(w - 1, x + rx);
+        for (var nx = x0; nx <= x1; nx++) {
+          out[y * w + nx] = 1;
+        }
+      }
+    }
+    return out;
+  }
+
+  List<_DigitBox> _connectedDigitBoxes(Uint8List mask, int w, int h) {
+    final vis = Uint8List(w * h);
+    final boxes = <_DigitBox>[];
+    final q = Queue<int>();
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        final idx = y * w + x;
+        if (mask[idx] == 0 || vis[idx] != 0) continue;
+        vis[idx] = 1;
+        q.add(idx);
+        var minX = x, maxX = x, minY = y, maxY = y;
+        while (q.isNotEmpty) {
+          final cur = q.removeFirst();
+          final cy = cur ~/ w;
+          final cx = cur % w;
+          if (cx < minX) minX = cx;
+          if (cx > maxX) maxX = cx;
+          if (cy < minY) minY = cy;
+          if (cy > maxY) maxY = cy;
+          if (cy > 0) {
+            final n = cur - w;
+            if (mask[n] != 0 && vis[n] == 0) {
+              vis[n] = 1;
+              q.add(n);
+            }
+          }
+          if (cy + 1 < h) {
+            final n = cur + w;
+            if (mask[n] != 0 && vis[n] == 0) {
+              vis[n] = 1;
+              q.add(n);
+            }
+          }
+          if (cx > 0) {
+            final n = cur - 1;
+            if (mask[n] != 0 && vis[n] == 0) {
+              vis[n] = 1;
+              q.add(n);
+            }
+          }
+          if (cx + 1 < w) {
+            final n = cur + 1;
+            if (mask[n] != 0 && vis[n] == 0) {
+              vis[n] = 1;
+              q.add(n);
+            }
+          }
+        }
+        final bw = maxX - minX + 1;
+        final bh = maxY - minY + 1;
+        final aspect = bw / bh;
+        if (bh >= h * 0.10 && bh <= h * 0.45 && minX > 1 && maxX < w - 2) {
+          if (aspect >= 0.12 && aspect <= 0.95) {
+            boxes.add(_DigitBox(minX, minY, bw, bh));
+          } else if (aspect > 0.95 && aspect <= 1.85) {
+            // Two touching digits (e.g. "85" or "97"): split horizontally into two boxes.
+            final half = bw ~/ 2;
+            boxes.add(_DigitBox(minX, minY, half, bh));
+            boxes.add(_DigitBox(minX + half, minY, bw - half, bh));
+          }
+        }
+      }
+    }
+    return boxes;
+  }
+
+  List<List<_DigitBox>> _groupRows(List<_DigitBox> boxes) {
+    final sorted = [...boxes]..sort((a, b) => a.cy.compareTo(b.cy));
+    final rows = <List<_DigitBox>>[];
+    for (final b in sorted) {
+      var placed = false;
+      for (final row in rows) {
+        final rcy = row.map((x) => x.cy).reduce((a, c) => a + c) / row.length;
+        final rh = row.map((x) => x.h).reduce(math.max);
+        if ((b.cy - rcy).abs() < 0.5 * math.max(rh, b.h)) {
+          row.add(b);
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) rows.add([b]);
+    }
+    for (final r in rows) {
+      r.sort((a, b) => a.x.compareTo(b.x));
+    }
+    return rows;
+  }
+
+  /// Extracts a 24x24 inverted (white-on-black) patch matching seven_seg_digit.tflite.
+  /// Pads narrow digits like "1" with black (0.0) instead of sampling neighbor digits.
+  List<List<double>> _extractPatch24(Float32List gray, int w, int h, _DigitBox b) {
+    final bh = (b.h + 2).toDouble();
+    final bw = math.max((b.w + 2).toDouble(), bh * 0.55);
+    final x0 = b.x + b.w / 2.0 - bw / 2.0;
+    final y0 = (b.y - 1).toDouble();
+    const sz = SevenSegClassifier.inputSize;
+    var minV = 255.0;
+    var maxV = 0.0;
+    for (var y = math.max(0, b.y); y < math.min(h, b.y + b.h); y++) {
+      for (var x = math.max(0, b.x); x < math.min(w, b.x + b.w); x++) {
+        final v = gray[y * w + x];
+        if (v < minV) minV = v;
+        if (v > maxV) maxV = v;
+      }
+    }
+    final span = math.max(1.0, maxV - minV);
+    return List.generate(sz, (py) {
+      final sy = (y0 + (py + 0.5) * bh / sz).round();
+      return List.generate(sz, (px) {
+        final sx = (x0 + (px + 0.5) * bw / sz).round();
+        if (sx < b.x || sx >= b.x + b.w || sy < b.y || sy >= b.y + b.h || sx < 0 || sx >= w || sy < 0 || sy >= h) {
+          return 0.0; // clean black padding, never bleed from adjacent digits
+        }
+        return (1.0 - (gray[sy * w + sx] - minV) / span).clamp(0.0, 1.0);
+      });
+    });
+  }
+
+  void close() => _classifier.close();
+}
+
+class _DigitBox {
+  const _DigitBox(this.x, this.y, this.w, this.h);
+  final int x, y, w, h;
+  double get cy => y + h / 2.0;
+}

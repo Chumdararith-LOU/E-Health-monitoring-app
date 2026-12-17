@@ -46,12 +46,17 @@ class TfliteCropper {
       final origH = src.height.toDouble();
       if (origW < 32 || origH < 32) return null;
 
-      final input = await _imageToInput(src);
+      final inShape = interp.getInputTensor(0).shape;
       final outShape = interp.getOutputTensor(0).shape; // [1, 5, N] or [1, N, 5]
+      final nchw = inShape.length == 4 && inShape[1] == 3;
+      final input = await _imageToInput(src, nchw: nchw);
       final output = _allocOutput(outShape);
       interp.run(input, output);
 
       final box = _bestBox(output, outShape);
+      if (kDebugMode && box == null) {
+        debugPrint('TfliteCropper no box: in=$inShape out=$outShape');
+      }
       if (box == null) return null;
 
       // Pad by 5% so screen edges and unit labels stay inside the crop.
@@ -84,13 +89,16 @@ class TfliteCropper {
       } finally {
         cropped.dispose();
       }
+    } catch (e) {
+      if (kDebugMode) debugPrint('TfliteCropper run failed: $e');
+      return null;
     } finally {
       src.dispose();
       codec.dispose();
     }
   }
 
-  Future<List<List<List<List<double>>>>> _imageToInput(ui.Image src) async {
+  Future<List<List<List<List<double>>>>> _imageToInput(ui.Image src, {required bool nchw}) async {
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);
     canvas.drawImageRect(
@@ -107,6 +115,15 @@ class TfliteCropper {
       resized.dispose();
     }
     final bytes = rgba!.buffer.asUint8List();
+    if (nchw) {
+      return [
+        List.generate(3, (c) {
+          return List.generate(_inputSize, (y) {
+            return List.generate(_inputSize, (x) => bytes[(y * _inputSize + x) * 4 + c] / 255.0);
+          });
+        }),
+      ];
+    }
     return [
       List.generate(_inputSize, (y) {
         return List.generate(_inputSize, (x) {

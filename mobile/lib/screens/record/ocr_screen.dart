@@ -25,6 +25,7 @@ import 'ocr/glucose_parser.dart';
 import 'ocr/image_crop.dart';
 import 'ocr/mlkit_reader.dart';
 import 'ocr/ocr_token.dart';
+import 'ocr/seven_seg_bp_reader.dart';
 import 'ocr/tflite_cropper.dart';
 import 'ocr/token_dump.dart';
 import 'reading_form_screen.dart';
@@ -53,6 +54,8 @@ class _OcrScreenState extends State<OcrScreen> {
   MlkitReader get _ml => _reader ??= MlkitReader();
   TfliteCropper? _cropper;
   TfliteCropper get _yolo => _cropper ??= TfliteCropper();
+  SevenSegBpReader? _sevenSeg;
+  SevenSegBpReader get _bp7seg => _sevenSeg ??= SevenSegBpReader();
 
   /// OCR spike (#70), debug builds only.
   bool _benchRunning = false;
@@ -63,6 +66,7 @@ class _OcrScreenState extends State<OcrScreen> {
     _timer?.cancel();
     _reader?.close();
     _cropper?.close();
+    _sevenSeg?.close();
     super.dispose();
   }
 
@@ -147,14 +151,24 @@ class _OcrScreenState extends State<OcrScreen> {
     _goToForm(Prefill(glucose: mgdl, lowConfidence: result.lowConfidenceFields).withPhoto(path));
   }
 
-  /// US-07: read a real BP monitor photo.
+  /// US-07: read a real BP monitor photo (ML Kit first, then offline 7-segment TFLite fallback).
   Future<void> _readBp(String path) async {
-    final result = await _readWithCrop<BpResult>(
+    var result = await _readWithCrop<BpResult>(
       path,
       parseBp,
       (r) => r.fallback || r.systolic == null || r.diastolic == null || r.pulse == null,
       'bp',
     );
+    if (result == null || result.fallback || result.systolic == null || result.diastolic == null || result.pulse == null) {
+      final segTokens = await _bp7seg.read(path);
+      if (segTokens.isNotEmpty) {
+        final segResult = parseBp(segTokens);
+        if (kDebugMode) debugPrint('OCR bp (7seg) $segResult from $segTokens');
+        if (!segResult.fallback && segResult.systolic != null && segResult.diastolic != null && segResult.pulse != null) {
+          result = segResult;
+        }
+      }
+    }
     if (!mounted) return;
     if (result == null || result.fallback || result.systolic == null || result.diastolic == null || result.pulse == null) {
       setState(() => _phase = _Phase.failed); // US-09
@@ -234,11 +248,11 @@ class _OcrScreenState extends State<OcrScreen> {
     });
   }
 
-  Future<void> _openCamera() async {
+  Future<void> _pickPhoto(ImageSource source) async {
     XFile? file;
     try {
       // High quality so thin 7-segment LCD digits survive JPEG compression.
-      file = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 90);
+      file = await ImagePicker().pickImage(source: source, imageQuality: 90);
     } catch (_) {
       setState(() => _denied = true);
       return;
@@ -323,7 +337,13 @@ class _OcrScreenState extends State<OcrScreen> {
       title: title,
       child: AppScreen(
         footer: [
-          AppButton(icon: Mdi.camera, label: t('openCamera'), onPressed: _openCamera),
+          AppButton(icon: Mdi.camera, label: t('openCamera'), onPressed: () => _pickPhoto(ImageSource.camera)),
+          AppButton(
+            variant: BtnVariant.secondary,
+            icon: Mdi.imageOutline,
+            label: t('chooseGallery'),
+            onPressed: () => _pickPhoto(ImageSource.gallery),
+          ),
           AppButton(variant: BtnVariant.secondary, icon: Mdi.keyboardOutline, label: t('typeInstead'), onPressed: _typeInstead),
         ],
         children: [
