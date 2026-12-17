@@ -9,6 +9,7 @@
 // Glucose is always handed over in mg/dL; an mmol/L reading is converted and marked "please check".
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kDebugMode;
@@ -20,7 +21,9 @@ import '../../state/app_state.dart';
 import '../../widgets/widgets.dart';
 import '../shell.dart';
 import 'ocr/glucose_parser.dart';
+import 'ocr/image_crop.dart';
 import 'ocr/mlkit_reader.dart';
+import 'ocr/ocr_token.dart';
 import 'ocr/token_dump.dart';
 import 'reading_form_screen.dart';
 
@@ -68,16 +71,26 @@ class _OcrScreenState extends State<OcrScreen> {
     ));
   }
 
-  /// US-08: read a real glucose meter photo.
+  /// US-08: read a real glucose meter photo (tries center-cropped LCD first, then full frame).
   Future<void> _readGlucose(String path) async {
     setState(() {
       _photo = path;
       _phase = _Phase.reading;
     });
     GlucoseResult result;
+    String? croppedPath;
     try {
-      final tokens = await _ml.read(path);
-      result = parseGlucose(tokens);
+      List<OcrToken> tokens = const [];
+      result = const GlucoseResult(fallback: true, reason: 'no number found');
+      croppedPath = await cropCenterToTemp(path);
+      if (croppedPath != null) {
+        tokens = await _ml.read(croppedPath);
+        result = parseGlucose(tokens);
+      }
+      if (result.fallback || result.mgdl == null) {
+        tokens = await _ml.read(path);
+        result = parseGlucose(tokens);
+      }
       if (kDebugMode) {
         debugPrint('OCR glucose $result from $tokens');
         await TokenDump.add(path.split(RegExp(r'[/\\]')).last, tokens);
@@ -85,6 +98,12 @@ class _OcrScreenState extends State<OcrScreen> {
     } catch (e) {
       if (kDebugMode) debugPrint('OCR glucose failed: $e');
       result = const GlucoseResult(fallback: true, reason: 'ocr error');
+    } finally {
+      if (croppedPath != null) {
+        try {
+          await File(croppedPath).delete();
+        } catch (_) {}
+      }
     }
     if (!mounted) return;
     final mgdl = result.mgdl;
