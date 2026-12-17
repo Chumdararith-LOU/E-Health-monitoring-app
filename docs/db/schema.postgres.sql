@@ -2,13 +2,14 @@
 
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
-  role TEXT NOT NULL CHECK (role IN ('patient', 'caretaker', 'family', 'doctor', 'admin')),
+  role TEXT NOT NULL CHECK (role IN ('user', 'admin')),
   name_en TEXT NOT NULL,
   name_km TEXT NOT NULL,
   phone TEXT UNIQUE,
   email TEXT UNIQUE,
   password_hash TEXT NOT NULL,
   email_verified_at TEXT,
+  suspended_at TEXT,
   preferred_lang TEXT NOT NULL DEFAULT 'km' CHECK (preferred_lang IN ('km', 'en')),
   age INTEGER,
   conditions_en TEXT,
@@ -23,7 +24,7 @@ CREATE TABLE IF NOT EXISTS patient_links (
   id TEXT PRIMARY KEY,
   patient_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  relation TEXT NOT NULL CHECK (relation IN ('doctor', 'caretaker', 'family')),
+  permission TEXT NOT NULL DEFAULT 'read' CHECK (permission IN ('read', 'write')),
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('active', 'pending', 'revoked')),
   initiated_by_patient BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TEXT NOT NULL,
@@ -36,7 +37,6 @@ CREATE INDEX IF NOT EXISTS patient_links_user_status_idx ON patient_links (user_
 CREATE TABLE IF NOT EXISTS invite_codes (
   code TEXT PRIMARY KEY,
   patient_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  relation TEXT NOT NULL CHECK (relation IN ('doctor', 'caretaker', 'family')),
   expires_at TEXT NOT NULL,
   used_at TEXT,
   created_at TEXT NOT NULL
