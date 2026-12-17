@@ -34,7 +34,7 @@ Full SQL reference files:
 2. **Soft deletes (`deleted_at`) and Last-Write-Wins (`updated_at`):** Deleting a reading sets `deleted_at` and `updated_at` instead of hard-deleting the row. That way other devices remove the reading on their next pull. Edits compare `updated_at` timestamps so newer changes win.
 3. **Push endpoint (`POST /api/v1/sync/push`):**
    - Phone sends pending `readings` (creates, updates, soft deletes) and `reminders`.
-   - Server checks JWT auth, `canView(user, patientId)`, write permissions (`patient` for self, `caretaker` for linked patients and own entries, `admin` for all), and safe `custom_fields` limits.
+   - Server checks JWT auth (rejects suspended accounts immediately), `canView(user, patientId)`, write permission (`admin`, owner, or active `patient_links.permission = 'write'`), and safe `custom_fields` limits.
    - Server returns `acceptedReadingIds`, `rejectedReadings`, `acceptedReminderPatientIds`, and `rejectedReminders`.
    - Accepted rows are marked `synced` in `local_readings` and `local_reminders`.
 4. **Pull endpoint (`GET /api/v1/sync/pull?since=<ISO>`):**

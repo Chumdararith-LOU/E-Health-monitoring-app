@@ -4,10 +4,11 @@ PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS local_users (
   id TEXT PRIMARY KEY,
-  role TEXT NOT NULL CHECK (role IN ('patient', 'caretaker', 'family', 'doctor', 'admin')),
+  role TEXT NOT NULL CHECK (role IN ('user', 'admin', 'patient', 'caretaker', 'family', 'doctor')),
   name_en TEXT NOT NULL,
   name_km TEXT NOT NULL,
   phone TEXT NOT NULL DEFAULT '',
+  suspended_at TEXT,
   age INTEGER,
   conditions_en TEXT,
   conditions_km TEXT,
@@ -18,7 +19,8 @@ CREATE TABLE IF NOT EXISTS local_patient_links (
   id TEXT PRIMARY KEY,
   patient_id TEXT NOT NULL,
   user_id TEXT NOT NULL,
-  relation TEXT NOT NULL CHECK (relation IN ('doctor', 'caretaker', 'family')),
+  permission TEXT NOT NULL DEFAULT 'read' CHECK (permission IN ('read', 'write')),
+  relation TEXT NOT NULL DEFAULT 'family' CHECK (relation IN ('doctor', 'caretaker', 'family')),
   status TEXT NOT NULL CHECK (status IN ('active', 'pending', 'revoked')),
   initiated_by_patient INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
