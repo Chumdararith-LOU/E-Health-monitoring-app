@@ -49,7 +49,7 @@ class Parsed:
 
 
 _NUM = re.compile(r"^\d{1,3}(?:[.,]\d)?$")
-_LOOKALIKE = str.maketrans({"O": "0", "o": "0", "D": "0", "Q": "0", "l": "1", "I": "1", "|": "1", "S": "5", "s": "5", "B": "8", "Z": "2"})
+_LOOKALIKE = str.maketrans({"O": "0", "o": "0", "D": "0", "Q": "0", "l": "1", "I": "1", "i": "1", "|": "1", "S": "5", "s": "5", "B": "8", "Z": "2"})
 _LABELS = {
     "systolic": re.compile(r"^sys\w*$", re.I),
     "diastolic": re.compile(r"^dia\w*$", re.I),
@@ -64,7 +64,7 @@ def _number(text: str):
     t = text.strip()
     if _NUM.match(t):
         return float(t.replace(",", ".")), False
-    if re.fullmatch(r"[0-9OoDQlI|SsBZ.,]{1,4}", t) and re.search(r"\d", t):
+    if re.fullmatch(r"[0-9OoDQlIi|SsBZ.,]{1,4}", t) and re.search(r"\d", t):
         fixed = t.translate(_LOOKALIKE)
         if _NUM.match(fixed):
             return float(fixed.replace(",", ".")), True

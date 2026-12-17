@@ -70,9 +70,10 @@ void main() {
     });
 
     test('letter for digit is fixed and flagged', () {
-      final r = parseBp(bpScreen(pul: '7Z'));
+      final r = parseBp(bpScreen(sys: 'i20', pul: '7Z'));
+      expect(r.systolic, 120);
       expect(r.pulse, 72);
-      expect(r.flagged, {'pulse'});
+      expect(r.flagged, {'systolic', 'pulse'});
     });
 
     test('small numbers are ignored', () {

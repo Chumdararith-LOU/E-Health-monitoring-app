@@ -57,9 +57,10 @@ class ParseBp(unittest.TestCase):
         self.assertIn("diastolic", r.flagged)
 
     def test_letter_for_digit_is_fixed_and_flagged(self):
-        r = parse_bp(bp_screen(pul="7Z"))
+        r = parse_bp(bp_screen(sys_="i20", pul="7Z"))
+        self.assertEqual(r.values["systolic"], 120)
         self.assertEqual(r.values["pulse"], 72)
-        self.assertEqual(r.flagged, {"pulse"})
+        self.assertEqual(r.flagged, {"systolic", "pulse"})
 
     def test_small_numbers_are_ignored(self):
         tokens = bp_screen() + [T("24", 300, 300, h=12)]  # a date or battery figure
