@@ -45,7 +45,9 @@ devLogin:
                 required: [role]
                 properties:
                   role:
-                    $ref: './common.yaml#/schemas/Role'
+                    type: string
+                    description: Demo persona to sign in as (its account role is user or admin)
+                    enum: [patient, caretaker, family, doctor, admin]
               - type: object
                 required: [userId]
                 properties:
@@ -65,6 +67,6 @@ devLogin:
                   $ref: './common.yaml#/schemas/AuthUser'
             example:
               token: eyJhbGciOiJIUzI1NiJ9.example.signature
-              user: { id: '00000000-0000-4000-8000-000000000004', role: doctor, name: Dr. Keo Rathana }
+              user: { id: '00000000-0000-4000-8000-000000000004', role: user, name: Dr. Keo Rathana }
       '400':
         $ref: './common.yaml#/responses/BadRequest'

@@ -1,27 +1,23 @@
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { registerAccessChecker } from '../../shared/access';
+import { registerAccountCheck } from '../../shared/auth';
 import type { Db } from '../../shared/db';
-import { patientLinks } from './schema';
+import { canViewPatient } from './access';
+import { users } from './schema';
 import { seedAccounts } from './seed';
 
+export { canViewPatient, canWritePatient } from './access';
 export { accountsRouter } from './routes';
 export { authCodes, doctorNotes, inviteCodes, patientLinks, users } from './schema';
 
 export function startup(db: Db): void {
-  registerAccessChecker(async (user, patientId) => {
-    if (user.role === 'admin') return true;
-    if (user.role === 'patient') return user.id === patientId;
-    const rows = await db
-      .select({ id: patientLinks.id })
-      .from(patientLinks)
-      .where(
-        and(
-          eq(patientLinks.patientId, patientId),
-          eq(patientLinks.userId, user.id),
-          eq(patientLinks.status, 'active'),
-        ),
-      );
-    return rows.length > 0;
+  registerAccessChecker((user, patientId) => canViewPatient(db, user, patientId));
+  registerAccountCheck(async (user) => {
+    const [row] = await db
+      .select({ suspendedAt: users.suspendedAt })
+      .from(users)
+      .where(eq(users.id, user.id));
+    return !row?.suspendedAt;
   });
 }
 

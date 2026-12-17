@@ -65,7 +65,7 @@ describe('dev login', () => {
       .set('Authorization', `Bearer ${login.body.token}`);
     expect(res.status).toBe(200);
     expect(res.body).toEqual(devUsers.doctor);
-    expect(res.body.role).toBe('doctor');
+    expect(res.body.role).toBe('user');
   });
 
   it('login by userId works, bad body → 400, unknown userId → 404', async () => {
@@ -126,7 +126,7 @@ describe('requirePatientAccess', () => {
 
   // Keep last: the registered checker stays for the rest of this file.
   it('registerAccessChecker replaces the placeholder rule', async () => {
-    registerAccessChecker(async (user) => user.role === 'doctor');
+    registerAccessChecker(async (user) => user.id === devUsers.doctor.id);
     expect((await get(devUsers.patient.id, devUsers.patient)).status).toBe(403);
     expect((await get(otherPatientId, devUsers.doctor)).status).toBe(200);
     expect((await get(otherPatientId, devUsers.admin)).status).toBe(403);

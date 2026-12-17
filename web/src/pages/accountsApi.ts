@@ -2,6 +2,8 @@
 // Kept next to the pages so the shared src/lib/api.ts stays untouched.
 
 import type {
+  AdminUserDto,
+  AdminUserLinksDto,
   AuthResponse,
   ForgotPasswordInput,
   LoginInput,
@@ -22,10 +24,33 @@ export const apiForgotPassword = (input: ForgotPasswordInput) =>
 export const apiResetPassword = (input: ResetPasswordInput) =>
   apiRequest<void>('/auth/password/reset', { method: 'POST', body: input });
 
+export const apiAdminUsers = (q: string, token: string, signal?: AbortSignal) =>
+  apiRequest<{ users: AdminUserDto[] }>(`/admin/users?${new URLSearchParams(q ? { q } : {})}`, {
+    token,
+    signal,
+  });
+
+export const apiSuspendUser = (userId: string, suspended: boolean, token: string) =>
+  apiRequest<AdminUserDto>(`/admin/users/${encodeURIComponent(userId)}`, {
+    method: 'PATCH',
+    body: { suspended },
+    token,
+  });
+
+export const apiUserLinks = (userId: string, token: string) =>
+  apiRequest<AdminUserLinksDto>(`/admin/users/${encodeURIComponent(userId)}/links`, { token });
+
+export const apiCutLink = (userId: string, linkId: string, token: string) =>
+  apiRequest<void>(
+    `/admin/users/${encodeURIComponent(userId)}/links/${encodeURIComponent(linkId)}`,
+    { method: 'DELETE', token },
+  );
+
 export function userFromDto(dto: UserDto): User {
   return {
     id: dto.id,
-    role: dto.role,
+    // The old screens still know patient/doctor/...; the API only says user or admin.
+    role: dto.role === 'admin' ? 'admin' : 'patient',
     nameEn: dto.nameEn,
     nameKm: dto.nameKm,
     phone: dto.phone ?? dto.email ?? '',
@@ -39,6 +64,7 @@ const ACCOUNT_ERRORS: Record<string, StringKey> = {
   too_many_requests: 'acctErrTooMany',
   code_cooldown: 'acctErrCooldown',
   mail_failed: 'acctErrMailFailed',
+  account_suspended: 'admErrSuspended',
 };
 
 export function accountErrorText(i18n: I18n, err: unknown): string {

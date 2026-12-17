@@ -1,66 +1,178 @@
-import { useState } from 'react';
-import { Role } from '../../data/types';
+import type { AdminLinkDto, AdminUserDto, AdminUserLinksDto } from '@ehealth/types';
+import { useCallback, useEffect, useState } from 'react';
 import { fromKhmerDigits } from '../../i18n';
 import { useApp } from '../../store/AppStore';
 import { useFeedback } from '../../ui/Feedback';
 import { Icon } from '../../ui/Icon';
-import { Avatar, Button, Card, Chip, Empty, PageHeader } from '../../ui/Kit';
+import { Avatar, Badge, Banner, Button, Card, Empty, PageHeader } from '../../ui/Kit';
+import {
+  accountErrorText,
+  apiAdminUsers,
+  apiCutLink,
+  apiSuspendUser,
+  apiUserLinks,
+} from '../accountsApi';
 
-const ROLES: Role[] = ['patient', 'caretaker', 'family', 'doctor', 'admin'];
-
-/** FR-02 / US-02: each user has exactly one role; the admin changes it here. */
+/** Admin: find an account, suspend it, and see or cut its sharing connections (US-02, US-03). */
 export function UsersPage() {
-  const { i18n, state, user, dispatch } = useApp();
+  const { i18n, token } = useApp();
   const { confirm, toast } = useFeedback();
   const { t } = i18n;
   const [q, setQ] = useState('');
-  const [role, setRole] = useState<Role | 'all'>('all');
-  const [editing, setEditing] = useState<string | null>(null);
-  const users = state.data.users;
-  const query = fromKhmerDigits(q).trim().toLowerCase();
-  const list = users
-    .filter((u) => role === 'all' || u.role === role)
-    .filter((u) => !query || [u.nameEn, u.nameKm, u.phone].some((s) => s.toLowerCase().replace(/\s/g, '').includes(query.replace(/\s/g, ''))))
-    .sort((a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role) || i18n.name(a).localeCompare(i18n.name(b)));
+  const [users, setUsers] = useState<AdminUserDto[] | null>(null);
+  const [open, setOpen] = useState<AdminUserDto | null>(null);
+  const [links, setLinks] = useState<AdminUserLinksDto | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const linkCount = (id: string) => state.data.links.filter((l) => l.patientId === id || l.userId === id).length;
+  const fail = useCallback((err: unknown) => setError(accountErrorText(i18n, err)), [i18n]);
 
-  const change = async (id: string, next: Role) => {
-    const u = users.find((x) => x.id === id)!;
-    if (u.role === next) return;
+  // search on the server, a moment after typing stops
+  useEffect(() => {
+    if (!token) return;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => {
+      apiAdminUsers(fromKhmerDigits(q).trim(), token, ctrl.signal)
+        .then((res) => {
+          setUsers(res.users);
+          setError(null);
+        })
+        .catch((err) => {
+          if (!ctrl.signal.aborted) fail(err);
+        });
+    }, 250);
+    return () => {
+      ctrl.abort();
+      clearTimeout(timer);
+    };
+  }, [q, token, fail]);
+
+  const showLinks = async (u: AdminUserDto) => {
+    if (!token) return;
+    setOpen(u);
+    setLinks(null);
+    try {
+      setLinks(await apiUserLinks(u.id, token));
+    } catch (err) {
+      fail(err);
+    }
+  };
+
+  const setSuspended = async (u: AdminUserDto, suspended: boolean) => {
+    if (!token) return;
+    const name = i18n.name(u);
+    if (suspended) {
+      const ok = await confirm({
+        title: t('admSuspendTitle', { name }),
+        body: t('admSuspendBody'),
+        confirmLabel: t('admSuspend'),
+        danger: true,
+        icon: 'users',
+      });
+      if (!ok) return;
+    }
+    try {
+      const next = await apiSuspendUser(u.id, suspended, token);
+      setUsers((all) => all?.map((x) => (x.id === next.id ? next : x)) ?? null);
+      toast({ message: t(suspended ? 'admSuspendedDone' : 'admRestoredDone', { name }) });
+    } catch (err) {
+      fail(err);
+    }
+  };
+
+  const cut = async (link: AdminLinkDto) => {
+    if (!token || !open) return;
     const ok = await confirm({
-      title: t('changeRoleTitle', { name: i18n.name(u) }),
-      body: t('changeRoleBody', { from: i18n.role(u.role), to: i18n.role(next) }),
-      confirmLabel: t('changeRole'),
-      icon: 'users',
+      title: t('admCutTitle'),
+      body: t('admCutBody', { a: i18n.name(open), b: i18n.name(link.person) }),
+      confirmLabel: t('remove'),
+      danger: true,
+      icon: 'link',
     });
     if (!ok) return;
-    const prev = u.role;
-    dispatch({ type: 'setRole', userId: id, role: next });
-    toast({ message: t('roleChanged', { name: i18n.name(u), role: i18n.role(next) }), undo: () => dispatch({ type: 'setRole', userId: id, role: prev }) });
+    try {
+      await apiCutLink(open.id, link.id, token);
+      setLinks(await apiUserLinks(open.id, token));
+      toast({ message: t('linkRemoved') });
+    } catch (err) {
+      fail(err);
+    }
   };
+
+  const linkList = (title: string, list: AdminLinkDto[]) => (
+    <>
+      <h3>{title}</h3>
+      {!list.length ? <p className="muted">{t('admNone')}</p> : null}
+      {list.map((l) => (
+        <div key={l.id} className="row">
+          <Avatar name={i18n.name(l.person)} />
+          <div className="grow">
+            <div className="strong">{i18n.name(l.person)}</div>
+            <div className="cell-sub">
+              {l.person.email ?? l.person.phone} ·{' '}
+              {t(l.permission === 'write' ? 'admWrite' : 'admRead')}
+              {l.status === 'pending' ? ` · ${t('admPending')}` : ''}
+            </div>
+          </div>
+          <Button
+            small
+            variant="ghost-danger"
+            icon="delete"
+            onClick={() => cut(l)}
+            aria-label={`${t('remove')}: ${i18n.name(l.person)}`}
+          >
+            {t('remove')}
+          </Button>
+        </div>
+      ))}
+    </>
+  );
+
+  if (!token) {
+    return (
+      <>
+        <PageHeader title={t('nav_users')} />
+        <Empty icon="lock" title={t('admNeedsServer')} />
+      </>
+    );
+  }
 
   return (
     <>
-      <PageHeader title={t('nav_users')} subtitle={t('usersSubtitle')} />
+      <PageHeader title={t('nav_users')} subtitle={t('admSubtitle')} />
+      {error ? <Banner kind="error">{error}</Banner> : null}
+
+      {open ? (
+        <Card>
+          <div className="row">
+            <h2 className="grow">{t('admLinksOf', { name: i18n.name(open) })}</h2>
+            <Button small variant="ghost" onClick={() => setOpen(null)}>
+              {t('admClose')}
+            </Button>
+          </div>
+          {links ? (
+            <div className="stack">
+              {linkList(t('admSharesWith'), links.sharesWith)}
+              {linkList(t('admHasAccessTo'), links.hasAccessTo)}
+            </div>
+          ) : null}
+        </Card>
+      ) : null}
+
       <Card className="card-tight">
         <div className="toolbar" style={{ padding: 'var(--s4)' }}>
           <div className="search">
             <Icon name="search" />
-            <input className="input" type="search" placeholder={t('search')} aria-label={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
-          </div>
-          <div className="row-wrap" role="group" aria-label={t('colRole')}>
-            <Chip pressed={role === 'all'} onClick={() => setRole('all')} count={i18n.num(users.length)}>
-              {t('all')}
-            </Chip>
-            {ROLES.map((r) => (
-              <Chip key={r} pressed={role === r} onClick={() => setRole(r)} count={i18n.num(users.filter((u) => u.role === r).length)}>
-                {i18n.role(r)}
-              </Chip>
-            ))}
+            <input
+              className="input"
+              type="search"
+              placeholder={t('search')}
+              aria-label={t('search')}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
           </div>
         </div>
-        {!list.length ? (
+        {users && !users.length ? (
           <Empty icon="search" title={t('noMatch')} />
         ) : (
           <div className="table-wrap">
@@ -70,61 +182,53 @@ export function UsersPage() {
                 <tr>
                   <th scope="col">{t('colName')}</th>
                   <th scope="col">{t('colPhone')}</th>
-                  <th scope="col">{t('colRole')}</th>
-                  <th scope="col" className="num">{t('colLinks')}</th>
+                  <th scope="col">{t('status')}</th>
+                  <th scope="col">
+                    <span className="sr-only">{t('actions')}</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
-                {list.map((u) => {
-                  const self = u.id === user?.id;
-                  return (
-                    <tr key={u.id}>
-                      <td data-label={t('colName')}>
-                        <div className="row">
-                          <Avatar name={i18n.name(u)} />
-                          <div>
-                            <div className="strong">{i18n.name(u)}</div>
-                            <div className="cell-sub">{i18n.lang === 'km' ? u.nameEn : u.nameKm}</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td data-label={t('colPhone')} style={{ fontVariantNumeric: 'tabular-nums' }}>{u.phone}</td>
-                      <td data-label={t('colRole')}>
-                        {editing === u.id && !self ? (
-                          <select
-                            autoFocus
-                            onBlur={() => setEditing(null)}
-                            onKeyDown={(e) => { if (e.key === 'Escape') setEditing(null); }}
-                            className="select"
-                            style={{ maxWidth: '14rem' }}
-                            value={u.role}
-                            aria-label={`${t('colRole')}: ${i18n.name(u)}`}
-                            onChange={(e) => { setEditing(null); void change(u.id, e.target.value as Role); }}
-                          >
-                            {ROLES.map((r) => (
-                              <option key={r} value={r}>
-                                {i18n.role(r)}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <div className="role-value">
-                            {i18n.role(u.role)}
-                            {!self && <Button small variant="ghost" aria-label={t('changeRoleTitle', { name: i18n.name(u) })} onClick={() => setEditing(u.id)}>{t('changeRole')}</Button>}
-                          </div>
-                        )}
-                        {self ? <div className="cell-sub">{t('cannotChangeOwn')}</div> : null}
-                      </td>
-                      <td data-label={t('colLinks')} className="num">{i18n.num(linkCount(u.id))}</td>
-                    </tr>
-                  );
-                })}
+                {(users ?? []).map((u) => (
+                  <tr key={u.id}>
+                    <td data-label={t('colName')}>
+                      <div className="row">
+                        <Avatar name={i18n.name(u)} />
+                        <div className="strong">{i18n.name(u)}</div>
+                      </div>
+                    </td>
+                    <td data-label={t('colPhone')}>{u.email ?? u.phone}</td>
+                    <td data-label={t('status')}>
+                      {u.role === 'admin' ? (
+                        <Badge kind="info">{t('admAdmin')}</Badge>
+                      ) : u.suspendedAt ? (
+                        <Badge kind="low">{t('admSuspended')}</Badge>
+                      ) : (
+                        <Badge kind="normal">{t('status_active')}</Badge>
+                      )}
+                    </td>
+                    <td style={{ textAlign: 'right' }}>
+                      <Button small variant="ghost" icon="link" onClick={() => showLinks(u)}>
+                        {t('admLinks')}
+                      </Button>
+                      {u.role !== 'admin' ? (
+                        <Button
+                          small
+                          variant={u.suspendedAt ? 'ghost' : 'ghost-danger'}
+                          onClick={() => setSuspended(u, !u.suspendedAt)}
+                        >
+                          {t(u.suspendedAt ? 'admRestore' : 'admSuspend')}
+                        </Button>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
         )}
         <div className="pager">
-          <span className="small muted">{t('usersCount', { n: list.length })}</span>
+          <span className="small muted">{t('usersCount', { n: users?.length ?? 0 })}</span>
         </div>
       </Card>
     </>

@@ -63,6 +63,9 @@ class AppState extends ChangeNotifier {
   bool isSyncing = false;
   DateTime? lastSyncedAt;
 
+  /// People who share their data with the signed-in account (from `GET /sharing`).
+  Set<String> _sharedOwnerIds = {};
+
   /// Current bottom tab (not saved).
   AppTab tab = AppTab.home;
 
@@ -134,7 +137,9 @@ class AppState extends ChangeNotifier {
     final res = await service.syncNow(token: activeToken);
     isSyncing = false;
     if (_disposed) return false;
+    final before = data;
     data = res.snapshot;
+    _keepShared(before);
     pendingSyncCount = res.pendingCount;
     if (res.ok) {
       lastSyncedAt = DateTime.now();
@@ -167,11 +172,22 @@ class AppState extends ChangeNotifier {
 
   AppUser? get user => userById(userId);
 
-  /// Patients this user may see (themselves for a patient).
+  // A link where someone shares their data with me. `caretaker` stands for write permission.
+  bool _sharesWithMe(String ownerId, {bool write = false}) =>
+      token != null &&
+      data.links.any((l) =>
+          l.userId == userId &&
+          l.patientId == ownerId &&
+          l.status == LinkStatus.active &&
+          (!write || l.relation == LinkRelation.caretaker));
+
+  /// Patients this user may see (themselves first, for a patient).
   List<AppUser> get patients {
     final u = user;
     if (u == null) return const [];
-    if (u.role == Role.patient) return [u];
+    if (u.role == Role.patient) {
+      return [u, ...data.users.where((x) => x.id != u.id && _sharesWithMe(x.id))];
+    }
     final ids = {
       for (final l in data.links)
         if (l.userId == u.id && l.status == LinkStatus.active) l.patientId,
@@ -191,7 +207,7 @@ class AppState extends ChangeNotifier {
   bool canRecord(String patientId) {
     final u = user;
     if (u == null) return false;
-    if (u.role == Role.patient) return u.id == patientId;
+    if (u.role == Role.patient) return u.id == patientId || _sharesWithMe(patientId, write: true);
     return u.role == Role.caretaker && canView(patientId);
   }
 
@@ -199,7 +215,9 @@ class AppState extends ChangeNotifier {
   bool canEditReading(Reading r) {
     final u = user;
     if (u == null) return false;
-    if (u.role == Role.patient) return r.patientId == u.id;
+    if (u.role == Role.patient) {
+      return r.patientId == u.id || (r.enteredBy == u.id && _sharesWithMe(r.patientId, write: true));
+    }
     if (u.role == Role.caretaker) return r.enteredBy == u.id && canView(r.patientId);
     return false;
   }
@@ -262,6 +280,62 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// Replaces the people who share with me with what the API says now, then loads their readings.
+  Future<void> setSharedWithMe(List<AppUser> owners, List<Link> links) async {
+    final me = userId;
+    final activeToken = token;
+    if (me == null || activeToken == null) return;
+    final ids = {for (final o in owners) o.id};
+    final gone = _sharedOwnerIds.difference(ids);
+    _sharedOwnerIds = ids;
+    final known = {for (final u in data.users) u.id};
+    data = data.copyWith(
+      users: [...data.users, for (final o in owners) if (!known.contains(o.id)) o],
+      links: [for (final l in data.links) if (l.userId != me) l, ...links],
+      readings: [for (final r in data.readings) if (!gone.contains(r.patientId)) r],
+    );
+    _changed();
+
+    for (final owner in owners) {
+      try {
+        // saved on the phone too, so a reading added for them can be queued and synced
+        await _localDb?.upsertUser(owner);
+        final live = await api.listPatientReadings(owner.id, token: activeToken);
+        if (_disposed || userId != me) return;
+        data = data.copyWith(readings: [
+          for (final r in data.readings)
+            if (r.patientId != owner.id) r,
+          ...live,
+        ]);
+        _changed();
+      } catch (_) {
+        // offline: keep what we already have
+      }
+    }
+  }
+
+  // A sync reloads from the phone's database, which does not hold shared links. Carry them over.
+  void _keepShared(DataState before) {
+    final me = userId;
+    if (me == null || _sharedOwnerIds.isEmpty) return;
+    final known = {for (final u in data.users) u.id};
+    data = data.copyWith(
+      users: [
+        ...data.users,
+        for (final u in before.users)
+          if (_sharedOwnerIds.contains(u.id) && !known.contains(u.id)) u,
+      ],
+      links: [
+        for (final l in data.links) if (l.userId != me) l,
+        for (final l in before.links) if (l.userId == me) l,
+      ],
+      readings: [
+        for (final r in data.readings) if (!_sharedOwnerIds.contains(r.patientId)) r,
+        for (final r in before.readings) if (_sharedOwnerIds.contains(r.patientId)) r,
+      ],
+    );
+  }
+
   Future<void> _fetchDevToken(String id, Role role) async {
     try {
       final res = await api.devLogin(role);
@@ -303,6 +377,7 @@ class AppState extends ChangeNotifier {
   }
 
   void signOut() {
+    _sharedOwnerIds = {};
     userId = null;
     token = null;
     selectedPatientId = null;

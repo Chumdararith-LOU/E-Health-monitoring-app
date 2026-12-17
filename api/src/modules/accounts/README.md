@@ -21,7 +21,7 @@ Owner: Phayuk. Users, sign-in, roles, patient links, invite codes and doctor not
 
 | Route                             | Auth | Limit    | What                                                                 |
 | --------------------------------- | ---- | -------- | -------------------------------------------------------------------- |
-| `POST /auth/register`             | none | 5 / min  | Create an account, returns `{ token, user }`. Never creates admins   |
+| `POST /auth/register`             | none | 5 / min  | Create an account, returns `{ token, user }`. Always a `user`        |
 | `POST /auth/login`                | none | 10 / min | Email or phone plus password, returns `{ token, user }`              |
 | `GET /auth/me`                    | JWT  |          | The signed-in user                                                   |
 | `POST /auth/verify-email/send`    | JWT  | 5 / min  | Email a new verification code (register sends the first one)         |
@@ -47,3 +47,29 @@ Owner: Phayuk. Users, sign-in, roles, patient links, invite codes and doctor not
 - Demo users (phone only, no email) cannot use verify or reset.
 
 Error keys the apps must translate: `errors.invalid_credentials`, `errors.email_taken`, `errors.phone_taken`, `errors.too_many_requests`, `errors.invalid_code`, `errors.code_cooldown`, `errors.already_verified`, `errors.no_email`, `errors.mail_failed`, `errors.invalid_password`.
+
+## Roles and sharing
+
+- Two account roles: `user` and `admin`.
+- Who may see or log someone's data comes from `patient_links`, not from the role. `permission` is `read` or `write`.
+- Other modules use `canViewPatient` / `canWritePatient` from `index.ts` (or `requirePatientAccess` for viewing).
+
+## Admin
+
+- Make an admin: `pnpm --filter @ehealth/api admin:create you@example.com "Your Name"` (stop `pnpm dev` first with the embedded database). There is no API for it.
+- `GET /admin/users`, `PATCH /admin/users/:id { suspended }`, `GET /admin/users/:id/links`, `DELETE /admin/users/:id/links/:linkId`.
+- Suspension is checked on every signed-in request, through `registerAccountCheck` in `shared/auth.ts`.
+- New error keys for the apps: `errors.account_suspended`, `errors.cannot_suspend_admin`.
+
+## Sharing (QR)
+
+| Route                                            | Who          | What                                                                                  |
+| ------------------------------------------------ | ------------ | ------------------------------------------------------------------------------------- |
+| `POST /sharing/codes { kind }`                   | owner        | `code`: 6 digits, 10 minutes (the apps draw the QR). `link`: token, 24 hours. One use |
+| `POST /sharing/requests { code }`                | other person | Pending request, no access yet                                                        |
+| `POST /sharing/links/:id/approve { permission }` | owner        | Active, `read` by default                                                             |
+| `PATCH /sharing/links/:id { permission }`        | owner        | Switch `read` / `write`                                                               |
+| `DELETE /sharing/links/:id`                      | either       | Decline, revoke or leave                                                              |
+| `GET /sharing`                                   | anyone       | `sharedByMe` and `sharedWithMe`                                                       |
+
+New error keys for the apps: `errors.own_code`, `errors.already_linked` (and `errors.invalid_code`).

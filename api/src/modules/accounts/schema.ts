@@ -9,13 +9,14 @@ export const users = pgTable(
   'users',
   {
     id: text('id').primaryKey().$defaultFn(newId),
-    role: text('role', { enum: ['patient', 'caretaker', 'family', 'doctor', 'admin'] }).notNull(),
+    role: text('role', { enum: ['user', 'admin'] }).notNull(),
     nameEn: text('name_en').notNull(),
     nameKm: text('name_km').notNull(),
     phone: text('phone').unique(),
     email: text('email').unique(),
     passwordHash: text('password_hash').notNull(),
     emailVerifiedAt: text('email_verified_at'), // null until the email code is confirmed
+    suspendedAt: text('suspended_at'), // set by an admin; the account cannot sign in or use the API
     preferredLang: text('preferred_lang', { enum: ['km', 'en'] }).notNull().default('km'),
     age: integer('age'),
     conditionsEn: text('conditions_en'),
@@ -36,8 +37,9 @@ export const patientLinks = pgTable(
     userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    relation: text('relation', { enum: ['doctor', 'caretaker', 'family'] }).notNull(),
     status: text('status', { enum: ['active', 'pending', 'revoked'] }).notNull().default('pending'),
+    // read: view records. write: also log readings for the owner (patientId).
+    permission: text('permission', { enum: ['read', 'write'] }).notNull().default('read'),
     initiatedByPatient: boolean('initiated_by_patient').notNull().default(false),
     createdAt: text('created_at').notNull().$defaultFn(nowIso),
     updatedAt: text('updated_at').notNull().$defaultFn(nowIso),
@@ -55,7 +57,6 @@ export const inviteCodes = pgTable(
     patientId: text('patient_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    relation: text('relation', { enum: ['doctor', 'caretaker', 'family'] }).notNull(),
     expiresAt: text('expires_at').notNull(),
     usedAt: text('used_at'),
     createdAt: text('created_at').notNull().$defaultFn(nowIso),

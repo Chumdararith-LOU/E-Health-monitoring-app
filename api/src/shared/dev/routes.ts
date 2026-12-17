@@ -1,15 +1,16 @@
-import { ROLES } from '@ehealth/types';
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth, signToken } from '../auth';
 import { notFound } from '../errors';
 import { validate } from '../validate';
-import { devUsers } from './dev-users';
+import { type DevPersona, devUsers } from './dev-users';
 
 // Passwordless login for development. app.ts mounts this only when config.DEV_LOGIN is true.
 export const devRouter = Router();
 
-const loginBody = z.union([z.object({ role: z.enum(ROLES) }), z.object({ userId: z.string() })]);
+// `role` is the demo persona to sign in as; the web and mobile demo buttons send it.
+const personas = Object.keys(devUsers) as [DevPersona, ...DevPersona[]];
+const loginBody = z.union([z.object({ role: z.enum(personas) }), z.object({ userId: z.string() })]);
 
 devRouter.get('/dev/users', (_req, res) => {
   res.json(Object.values(devUsers));

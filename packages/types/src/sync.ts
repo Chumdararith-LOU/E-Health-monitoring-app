@@ -62,7 +62,8 @@ export interface SyncPatientLinkDto {
   id: string;
   patientId: string;
   userId: string;
-  relation: LinkRelation;
+  permission: 'read' | 'write';
+  relation: LinkRelation; // stand-in derived from permission until the apps read it
   status: LinkStatus;
   initiatedByPatient: boolean;
   createdAt: string;

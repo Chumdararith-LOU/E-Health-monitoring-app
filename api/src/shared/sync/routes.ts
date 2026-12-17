@@ -12,10 +12,10 @@ import type {
   SyncReminderDto,
   SyncUserDto,
 } from '@ehealth/types';
-import { and, eq, gt, inArray } from 'drizzle-orm';
+import { and, eq, gt, inArray, or } from 'drizzle-orm';
 import { type Request, Router } from 'express';
 import { z } from 'zod';
-import { doctorNotes, patientLinks, users } from '../../modules/accounts';
+import { canWritePatient, doctorNotes, patientLinks, users } from '../../modules/accounts';
 import { customFields, readings, readingValues, reminders } from '../../modules/readings';
 import { canView } from '../access';
 import { requireAuth } from '../auth';
@@ -29,16 +29,9 @@ function dbOf(req: Request): Db {
   return (getter ?? getDb)();
 }
 
-function canWritePatientReading(user: AuthUser, patientId: string): boolean {
-  if (user.role === 'admin') return true;
-  if (user.role === 'patient') return user.id === patientId;
-  return user.role === 'caretaker';
-}
-
-function canModifyExistingReading(user: AuthUser, patientId: string, enteredBy: string): boolean {
-  if (user.role === 'admin') return true;
-  if (user.role === 'patient') return user.id === patientId;
-  return user.role === 'caretaker' && enteredBy === user.id;
+async function canModifyExistingReading(db: Db, user: AuthUser, patientId: string, enteredBy: string) {
+  if (user.role === 'admin' || user.id === patientId) return true;
+  return enteredBy === user.id && (await canWritePatient(db, user, patientId));
 }
 
 async function validateSyncValues(
@@ -108,7 +101,7 @@ syncRouter.post(
     const rejectedReminders: SyncRejectedItem[] = [];
 
     for (const item of body.readings) {
-      if (!(await canView(user, item.patientId)) || !canWritePatientReading(user, item.patientId)) {
+      if (!(await canView(user, item.patientId)) || !(await canWritePatient(db, user, item.patientId))) {
         rejectedReadings.push({ id: item.id, code: 'forbidden', messageKey: 'errors.forbidden' });
         continue;
       }
@@ -117,7 +110,7 @@ syncRouter.post(
       if (existing) {
         if (
           existing.patientId !== item.patientId ||
-          !canModifyExistingReading(user, item.patientId, existing.enteredBy)
+          !(await canModifyExistingReading(db, user, item.patientId, existing.enteredBy))
         ) {
           rejectedReadings.push({ id: item.id, code: 'forbidden', messageKey: 'errors.forbidden' });
           continue;
@@ -194,7 +187,7 @@ syncRouter.post(
     }
 
     for (const rem of body.reminders ?? []) {
-      if (!(await canView(user, rem.patientId)) || !canWritePatientReading(user, rem.patientId)) {
+      if (!(await canView(user, rem.patientId)) || !(await canWritePatient(db, user, rem.patientId))) {
         rejectedReminders.push({
           id: rem.patientId,
           code: 'forbidden',
@@ -261,22 +254,19 @@ syncRouter.get(
     let revokedPatientIds: string[] = [];
 
     if (user.role === 'admin') {
-      const allPatients = await db
-        .select({ id: users.id })
-        .from(users)
-        .where(eq(users.role, 'patient'));
-      accessiblePatientIds = allPatients.map((p) => p.id);
-    } else if (user.role === 'patient') {
-      accessiblePatientIds = [user.id];
+      const everyone = await db.select({ id: users.id }).from(users).where(eq(users.role, 'user'));
+      accessiblePatientIds = everyone.map((p) => p.id);
     } else {
-      const userLinks = await db
+      // your own data, plus everyone who shares theirs with you
+      const sharedWithMe = await db
         .select()
         .from(patientLinks)
         .where(eq(patientLinks.userId, user.id));
-      accessiblePatientIds = userLinks
-        .filter((l) => l.status === 'active')
-        .map((l) => l.patientId);
-      revokedPatientIds = userLinks
+      accessiblePatientIds = [
+        user.id,
+        ...sharedWithMe.filter((l) => l.status === 'active').map((l) => l.patientId),
+      ];
+      revokedPatientIds = sharedWithMe
         .filter((l) => l.status === 'revoked')
         .map((l) => l.patientId);
     }
@@ -294,24 +284,12 @@ syncRouter.get(
             )
         : [];
 
-    const linkRows =
-      user.role === 'patient'
-        ? await db
-            .select()
-            .from(patientLinks)
-            .where(
-              since
-                ? and(eq(patientLinks.patientId, user.id), gt(patientLinks.updatedAt, since))
-                : eq(patientLinks.patientId, user.id),
-            )
-        : await db
-            .select()
-            .from(patientLinks)
-            .where(
-              since
-                ? and(eq(patientLinks.userId, user.id), gt(patientLinks.updatedAt, since))
-                : eq(patientLinks.userId, user.id),
-            );
+    // links in both directions: what I share, and what is shared with me
+    const mine = or(eq(patientLinks.patientId, user.id), eq(patientLinks.userId, user.id));
+    const linkRows = await db
+      .select()
+      .from(patientLinks)
+      .where(since ? and(mine, gt(patientLinks.updatedAt, since)) : mine);
 
     const fieldRows = await db
       .select()
@@ -402,7 +380,9 @@ syncRouter.get(
           id: l.id,
           patientId: l.patientId,
           userId: l.userId,
-          relation: l.relation,
+          permission: l.permission,
+          // until the mobile app reads `permission`
+          relation: l.permission === 'write' ? 'caretaker' : 'family',
           status: l.status,
           initiatedByPatient: l.initiatedByPatient,
           createdAt: l.createdAt,

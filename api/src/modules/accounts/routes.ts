@@ -7,16 +7,20 @@ import { type Request, Router } from 'express';
 import { z } from 'zod';
 import { requireAuth, signToken } from '../../shared/auth';
 import { type Db, getDb } from '../../shared/db';
-import { AppError, badRequest, conflict, unauthorized } from '../../shared/errors';
+import { AppError, badRequest, conflict, forbidden, unauthorized } from '../../shared/errors';
 import { validate } from '../../shared/validate';
+import { adminRouter } from './admin-routes';
 import { consumeCode } from './codes';
 import { sendVerificationCode } from './email-verification';
 import { DUMMY_HASH, hashPassword, verifyPassword } from './password';
 import { sendResetCode } from './password-reset';
 import { rateLimit } from './rate-limit';
 import { users } from './schema';
+import { sharingRouter } from './sharing-routes';
 
 export const accountsRouter = Router();
+accountsRouter.use('/admin/users', adminRouter);
+accountsRouter.use('/sharing', sharingRouter);
 
 function dbOf(req: Request): Db {
   const getter = req.app.locals.getDb as (() => Db) | undefined;
@@ -50,7 +54,6 @@ const newPassword = z.string().min(8).max(200);
 
 const registerBody = z
   .object({
-    role: z.enum(['patient', 'caretaker', 'family', 'doctor']),
     nameEn: z.string().trim().min(1).max(100).optional(),
     nameKm: z.string().trim().min(1).max(100).optional(),
     email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
@@ -106,11 +109,16 @@ accountsRouter.post(
     const body: z.infer<typeof registerBody> = req.body;
     const db = dbOf(req);
 
-    if ((await db.select({ id: users.id }).from(users).where(eq(users.email, body.email))).length > 0) {
+    if (
+      (await db.select({ id: users.id }).from(users).where(eq(users.email, body.email))).length > 0
+    ) {
       throw conflict('email_taken', 'errors.email_taken');
     }
     const phone = body.phone ? stripSpaces(body.phone) : null;
-    if (phone && (await db.select({ id: users.id }).from(users).where(samePhone(phone))).length > 0) {
+    if (
+      phone &&
+      (await db.select({ id: users.id }).from(users).where(samePhone(phone))).length > 0
+    ) {
       throw conflict('phone_taken', 'errors.phone_taken');
     }
 
@@ -119,7 +127,7 @@ accountsRouter.post(
     const passwordHash = await hashPassword(body.password);
     const [row] = await db
       .insert(users)
-      .values({ role: body.role, nameEn, nameKm, email: body.email, phone, passwordHash })
+      .values({ role: 'user', nameEn, nameKm, email: body.email, phone, passwordHash })
       .returning();
 
     // The account exists even if the email fails; the user can ask for a new code later.
@@ -144,6 +152,8 @@ accountsRouter.post('/auth/login', loginLimit, validate({ body: loginBody }), as
   // Same work and the same answer for "no such user" and "wrong password".
   const ok = await verifyPassword(body.password, row?.passwordHash ?? DUMMY_HASH);
   if (!row || !ok) throw unauthorized('invalid_credentials', 'errors.invalid_credentials');
+  // checked after the password, so only the owner learns the account is suspended
+  if (row.suspendedAt) throw forbidden('account_suspended', 'errors.account_suspended');
 
   res.json(await toAuthResponse(row));
 });
@@ -256,7 +266,10 @@ accountsRouter.post(
     }
     await db
       .update(users)
-      .set({ passwordHash: await hashPassword(body.newPassword), updatedAt: new Date().toISOString() })
+      .set({
+        passwordHash: await hashPassword(body.newPassword),
+        updatedAt: new Date().toISOString(),
+      })
       .where(eq(users.id, row.id));
     res.status(204).end();
   },

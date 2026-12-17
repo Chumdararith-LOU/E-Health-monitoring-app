@@ -2,9 +2,6 @@
 
 import type { Role } from './common';
 
-// Roles a person can pick when registering. Admins are never self-registered.
-export type RegisterRole = Exclude<Role, 'admin'>;
-
 export interface UserDto {
   id: string;
   role: Role;
@@ -16,7 +13,6 @@ export interface UserDto {
 }
 
 export interface RegisterInput {
-  role: RegisterRole;
   nameEn?: string; // at least one of nameEn / nameKm is required
   nameKm?: string;
   email: string;
@@ -54,3 +50,71 @@ export interface ChangePasswordInput {
 }
 
 export type MeResponse = UserDto;
+
+// ---- admin ----
+
+export interface AdminUserDto extends UserDto {
+  suspendedAt: string | null;
+  createdAt: string;
+}
+
+export interface SuspendUserInput {
+  suspended: boolean;
+}
+
+export interface AdminLinkDto {
+  id: string;
+  permission: 'read' | 'write';
+  status: 'active' | 'pending' | 'revoked';
+  createdAt: string;
+  person: {
+    id: string;
+    nameEn: string;
+    nameKm: string;
+    email: string | null;
+    phone: string | null;
+  };
+}
+
+export interface AdminUserLinksDto {
+  sharesWith: AdminLinkDto[]; // people who can see this user's data
+  hasAccessTo: AdminLinkDto[]; // people whose data this user can see
+}
+
+// ---- sharing ----
+
+export interface SharingCodeDto {
+  code: string; // 6 digits (also what the QR contains), or a 32-character link token
+  expiresAt: string;
+}
+
+export interface CreateSharingCodeInput {
+  kind?: 'code' | 'link'; // default 'code'
+}
+
+export interface RedeemSharingCodeInput {
+  code: string;
+}
+
+export interface SharingLinkDto {
+  id: string;
+  permission: 'read' | 'write';
+  status: 'pending' | 'active';
+  createdAt: string;
+  person: {
+    id: string;
+    nameEn: string;
+    nameKm: string;
+    email: string | null;
+    phone: string | null;
+  };
+}
+
+export interface SharingListDto {
+  sharedByMe: SharingLinkDto[]; // people who see, or are asking to see, my data
+  sharedWithMe: SharingLinkDto[]; // people whose data I see, or have asked to see
+}
+
+export interface SharingPermissionInput {
+  permission: 'read' | 'write';
+}

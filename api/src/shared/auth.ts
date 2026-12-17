@@ -36,10 +36,25 @@ export async function verifyToken(token: string): Promise<AuthUser> {
   }
 }
 
+export type AccountCheck = (user: AuthUser) => Promise<boolean>;
+
+let accountCheck: AccountCheck | undefined;
+
+// Called by the accounts module from its startup hook. Returning false refuses a valid token,
+// so a suspended account is locked out at once instead of when its token expires.
+export function registerAccountCheck(fn: AccountCheck): void {
+  accountCheck = fn;
+}
+
 export const requireAuth: RequestHandler = async (req, _res, next) => {
   const token = req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1];
   if (!token) return next(unauthorized());
-  req.user = await verifyToken(token);
+  const user = await verifyToken(token);
+  // 401 so the apps sign the user out
+  if (accountCheck && !(await accountCheck(user))) {
+    return next(unauthorized('account_suspended', 'errors.account_suspended'));
+  }
+  req.user = user;
   next();
 };
 

@@ -5,7 +5,7 @@ register:
     operationId: register
     summary: Create an account and sign in (US-01)
     description: |
-      Admins cannot be registered here. Give `nameEn`, `nameKm` or both; the missing one copies the other.
+      Every new account is a `user`; a `role` in the request is ignored. Give `nameEn`, `nameKm` or both; the missing one copies the other.
       `website` is a honeypot: leave it out (or empty). Any text in it is rejected as a bot.
       A verification code is emailed (or printed in the console when `MAIL_ENABLED=false`). The user can sign in before verifying.
       Limited to 5 requests per minute per IP.
@@ -17,7 +17,6 @@ register:
           schema:
             $ref: '#/schemas/RegisterInput'
           example:
-            role: patient
             nameKm: សុខ ចន្ថា
             nameEn: Sok Chantha
             email: chantha@example.com
@@ -269,27 +268,30 @@ passwordChange:
 
 # ---- PLANNED: described here first, not implemented yet. `pnpm api:mock` serves the examples. ----
 
-# US-02: admin users and roles
+# US-02: admin. Admin accounts are made by command, not through the API.
 adminUsers:
   get:
     tags: [accounts]
     operationId: listUsers
-    summary: '[Planned] List all users (US-02)'
-    description: Admin only. `requireRole('admin')`.
+    summary: Search accounts (admin)
+    description: Admin only. Connections are not included; open one account to see them.
     parameters:
-      - name: role
-        in: query
-        required: false
-        schema:
-          $ref: './common.yaml#/schemas/Role'
       - name: q
         in: query
         required: false
         description: Part of a name, phone or email
         schema: { type: string }
+      - name: limit
+        in: query
+        required: false
+        schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+      - name: offset
+        in: query
+        required: false
+        schema: { type: integer, minimum: 0, default: 0 }
     responses:
       '200':
-        description: All matching users
+        description: Matching accounts, by name
         content:
           application/json:
             schema:
@@ -300,9 +302,6 @@ adminUsers:
                   type: array
                   items:
                     $ref: '#/schemas/AdminUser'
-            example:
-              users:
-                - { id: d1, role: doctor, nameEn: Dr. Lim Bunthoeun, nameKm: វេជ្ជ. លឹម ប៊ុនធឿន, email: null, phone: 023 900 100, emailVerified: true, linkCount: 8 }
       '401':
         $ref: './common.yaml#/responses/Unauthorized'
       '403':
@@ -311,12 +310,11 @@ adminUsers:
 adminUserById:
   patch:
     tags: [accounts]
-    operationId: changeUserRole
-    summary: '[Planned] Change the role of a user (US-02)'
+    operationId: suspendUser
+    summary: Suspend or restore an account (admin)
     description: |
-      Admin only. An admin cannot change their own role.
-      US-02 says the change applies at the next request. Today the role is read from the login token (valid 7 days),
-      so this also needs a change in the shared `requireAuth` (platform owner).
+      A suspended account cannot sign in (`403 account_suspended`) and its existing tokens are refused
+      (`401 account_suspended`). Its data and connections are kept. Admins cannot be suspended.
     parameters:
       - name: userId
         in: path
@@ -327,230 +325,79 @@ adminUserById:
       content:
         application/json:
           schema:
-            $ref: '#/schemas/ChangeRoleInput'
-          example: { role: caretaker }
+            type: object
+            required: [suspended]
+            properties:
+              suspended: { type: boolean }
+          example: { suspended: true }
     responses:
       '200':
-        description: The updated user
+        description: The updated account
         content:
           application/json:
             schema:
-              $ref: '#/schemas/User'
+              $ref: '#/schemas/AdminUser'
       '400':
         $ref: './common.yaml#/responses/BadRequest'
       '401':
         $ref: './common.yaml#/responses/Unauthorized'
       '403':
-        description: Not an admin (`forbidden`), or changing your own role
+        description: Not an admin (`forbidden`), or the account is an admin
         content:
           application/json:
             schema:
               $ref: './common.yaml#/schemas/ApiError'
             example:
-              error: { code: cannot_change_own_role, messageKey: errors.cannot_change_own_role }
+              error: { code: cannot_suspend_admin, messageKey: errors.cannot_suspend_admin }
       '404':
         $ref: './common.yaml#/responses/NotFound'
 
-# US-03: patient links
-inviteCodes:
-  post:
-    tags: [accounts]
-    operationId: createInviteCode
-    summary: '[Planned] Create a 6-digit invite code (US-03)'
-    description: |
-      Only the patient themself. The code is valid for 24 hours and works once. A new code for the same relation replaces the old one.
-    parameters:
-      - name: patientId
-        in: path
-        required: true
-        schema: { type: string }
-    requestBody:
-      required: true
-      content:
-        application/json:
-          schema:
-            $ref: '#/schemas/CreateInviteCodeInput'
-          example: { relation: family }
-    responses:
-      '201':
-        description: The code to give to the other person
-        content:
-          application/json:
-            schema:
-              $ref: '#/schemas/InviteCode'
-            example:
-              code: '246810'
-              relation: family
-              expiresAt: '2026-12-09T01:00:00.000Z'
-      '400':
-        $ref: './common.yaml#/responses/BadRequest'
-      '401':
-        $ref: './common.yaml#/responses/Unauthorized'
-      '403':
-        $ref: './common.yaml#/responses/Forbidden'
-
-redeemInviteCode:
-  post:
-    tags: [accounts]
-    operationId: redeemInviteCode
-    summary: '[Planned] Link to a patient with their code (US-03)'
-    description: |
-      Doctor, caretaker or family. The role of the person redeeming must match the code's relation.
-      The link is active at once, because the patient gave the code. Rate limited, so codes cannot be guessed.
-    requestBody:
-      required: true
-      content:
-        application/json:
-          schema:
-            $ref: '#/schemas/RedeemCodeInput'
-          example: { code: '246810' }
-    responses:
-      '201':
-        description: The new active link
-        content:
-          application/json:
-            schema:
-              $ref: '#/schemas/Link'
-      '400':
-        description: Wrong, expired or used code, or the role does not match
-        content:
-          application/json:
-            schema:
-              $ref: './common.yaml#/schemas/ApiError'
-            example:
-              error: { code: invalid_code, messageKey: errors.invalid_code }
-      '401':
-        $ref: './common.yaml#/responses/Unauthorized'
-      '403':
-        $ref: './common.yaml#/responses/Forbidden'
-      '409':
-        description: Already linked to this patient
-        content:
-          application/json:
-            schema:
-              $ref: './common.yaml#/schemas/ApiError'
-            example:
-              error: { code: already_linked, messageKey: errors.already_linked }
-      '429':
-        $ref: '#/responses/TooManyRequests'
-
-patientLinks:
+adminUserLinks:
   get:
     tags: [accounts]
-    operationId: listPatientLinks
-    summary: '[Planned] The care team of a patient (US-03)'
-    description: The patient or an admin. Active and pending links; revoked links are not listed.
+    operationId: listUserConnections
+    summary: The connections of one account (admin)
+    description: Admin only. Removed links are not listed. There is deliberately no list of all connections.
     parameters:
-      - name: patientId
+      - name: userId
         in: path
         required: true
         schema: { type: string }
     responses:
       '200':
-        description: Links
+        description: Who sees this account's data, and whose data this account sees
         content:
           application/json:
             schema:
               type: object
-              required: [links]
+              required: [sharesWith, hasAccessTo]
               properties:
-                links:
+                sharesWith:
                   type: array
                   items:
-                    $ref: '#/schemas/Link'
-            example:
-              links:
-                - id: link-d1-p1
-                  patient: { id: p1, nameEn: Sok Chantha, nameKm: សុខ ចន្ថា }
-                  user: { id: d1, nameEn: Dr. Lim Bunthoeun, nameKm: វេជ្ជ. លឹម ប៊ុនធឿន }
-                  relation: doctor
-                  status: active
-                  initiatedByPatient: true
-                  createdAt: '2026-12-08T01:00:00.000Z'
-      '401':
-        $ref: './common.yaml#/responses/Unauthorized'
-      '403':
-        $ref: './common.yaml#/responses/Forbidden'
-  post:
-    tags: [accounts]
-    operationId: inviteByPhone
-    summary: '[Planned] Invite someone by phone number (US-03)'
-    description: |
-      Only the patient. Creates a `pending` link. Answers 204 whether or not the number has an account,
-      so it cannot be used to find out who is registered.
-    parameters:
-      - name: patientId
-        in: path
-        required: true
-        schema: { type: string }
-    requestBody:
-      required: true
-      content:
-        application/json:
-          schema:
-            $ref: '#/schemas/InviteByPhoneInput'
-          example: { phone: '011 765 432', relation: caretaker }
-    responses:
-      '204':
-        description: Done
-      '400':
-        $ref: './common.yaml#/responses/BadRequest'
-      '401':
-        $ref: './common.yaml#/responses/Unauthorized'
-      '403':
-        $ref: './common.yaml#/responses/Forbidden'
-
-linkById:
-  patch:
-    tags: [accounts]
-    operationId: approveLink
-    summary: '[Planned] Approve a pending link, or restore a removed one (US-03)'
-    description: |
-      The side that did not start the link approves it: the patient approves a request, an invited person accepts an invitation.
-      An admin may also restore a removed link (undo on the web).
-    parameters:
-      - name: linkId
-        in: path
-        required: true
-        schema: { type: string }
-    requestBody:
-      required: true
-      content:
-        application/json:
-          schema:
-            $ref: '#/schemas/UpdateLinkInput'
-          example: { status: active }
-    responses:
-      '200':
-        description: The active link
-        content:
-          application/json:
-            schema:
-              $ref: '#/schemas/Link'
-            example:
-              id: link-d1-p1
-              patient: { id: p1, nameEn: Sok Chantha, nameKm: សុខ ចន្ថា }
-              user: { id: d1, nameEn: Dr. Lim Bunthoeun, nameKm: វេជ្ជ. លឹម ប៊ុនធឿន }
-              relation: doctor
-              status: active
-              initiatedByPatient: true
-              createdAt: '2026-12-08T01:00:00.000Z'
-      '400':
-        $ref: './common.yaml#/responses/BadRequest'
+                    $ref: '#/schemas/AdminLink'
+                hasAccessTo:
+                  type: array
+                  items:
+                    $ref: '#/schemas/AdminLink'
       '401':
         $ref: './common.yaml#/responses/Unauthorized'
       '403':
         $ref: './common.yaml#/responses/Forbidden'
       '404':
         $ref: './common.yaml#/responses/NotFound'
+
+adminUserLinkById:
   delete:
     tags: [accounts]
-    operationId: removeLink
-    summary: '[Planned] Remove or decline a link (US-03)'
-    description: |
-      The patient, the linked person, or an admin. The row stays with status `revoked`.
-      Access ends at once, because `canView` only accepts `active` links.
+    operationId: cutConnection
+    summary: Cut one connection of an account (admin)
+    description: The link gets status `revoked` and access ends at once. It must belong to this account.
     parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: { type: string }
       - name: linkId
         in: path
         required: true
@@ -565,65 +412,170 @@ linkById:
       '404':
         $ref: './common.yaml#/responses/NotFound'
 
-adminLinks:
+# US-03: sharing your own data by QR code or typed code. The QR contains just the 6 digits.
+sharing:
   get:
     tags: [accounts]
-    operationId: listAllLinks
-    summary: '[Planned] All care-team links (US-03)'
-    description: Admin only.
+    operationId: listSharing
+    summary: Who I share with, and who shares with me
     responses:
       '200':
-        description: Links
+        description: Both directions, pending requests included
         content:
           application/json:
             schema:
-              type: object
-              required: [links]
-              properties:
-                links:
-                  type: array
-                  items:
-                    $ref: '#/schemas/Link'
-            example:
-              links:
-                - id: link-d1-p1
-                  patient: { id: p1, nameEn: Sok Chantha, nameKm: សុខ ចន្ថា }
-                  user: { id: d1, nameEn: Dr. Lim Bunthoeun, nameKm: វេជ្ជ. លឹម ប៊ុនធឿន }
-                  relation: doctor
-                  status: active
-                  initiatedByPatient: true
-                  createdAt: '2026-12-08T01:00:00.000Z'
+              $ref: '#/schemas/SharingList'
       '401':
         $ref: './common.yaml#/responses/Unauthorized'
-      '403':
-        $ref: './common.yaml#/responses/Forbidden'
 
-myPatients:
-  get:
+sharingCodes:
+  post:
     tags: [accounts]
-    operationId: listMyPatients
-    summary: '[Planned] Patients linked to the signed-in user (US-03)'
-    description: Doctor, caretaker or family. Only active links.
+    operationId: createSharingCode
+    summary: Make a code to show as a QR, or a link token to send
+    description: |
+      `kind: code` (default): 6 digits, valid 10 minutes. `kind: link`: a 32-character token, valid 24 hours,
+      for the app to put in a link. Both work once, and each replaces your previous one of the same kind.
+    requestBody:
+      required: false
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              kind: { type: string, enum: [code, link], default: code }
+          example: { kind: link }
     responses:
-      '200':
-        description: Linked patients
+      '201':
+        description: The code
         content:
           application/json:
             schema:
-              type: object
-              required: [patients]
-              properties:
-                patients:
-                  type: array
-                  items:
-                    $ref: '#/schemas/Patient'
-            example:
-              patients:
-                - { id: p1, nameEn: Sok Chantha, nameKm: សុខ ចន្ថា, age: 64, conditionsEn: 'High blood pressure, type 2 diabetes', conditionsKm: លើសសម្ពាធឈាម }
+              $ref: '#/schemas/SharingCode'
       '401':
         $ref: './common.yaml#/responses/Unauthorized'
-      '403':
-        $ref: './common.yaml#/responses/Forbidden'
+      '429':
+        $ref: '#/responses/TooManyRequests'
+
+sharingRequests:
+  post:
+    tags: [accounts]
+    operationId: requestSharing
+    summary: Scan, type or paste a code or link token to ask for access
+    description: Creates a pending request. It gives no access until the owner approves.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/schemas/RedeemSharingCodeInput'
+          example: { code: '246810' }
+    responses:
+      '201':
+        description: The pending request
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/SharingLink'
+      '400':
+        description: Wrong, expired or used code (`invalid_code`), or your own (`own_code`)
+        content:
+          application/json:
+            schema:
+              $ref: './common.yaml#/schemas/ApiError'
+            example:
+              error: { code: invalid_code, messageKey: errors.invalid_code }
+      '401':
+        $ref: './common.yaml#/responses/Unauthorized'
+      '409':
+        description: Already sharing with you
+        content:
+          application/json:
+            schema:
+              $ref: './common.yaml#/schemas/ApiError'
+            example:
+              error: { code: already_linked, messageKey: errors.already_linked }
+      '429':
+        $ref: '#/responses/TooManyRequests'
+
+sharingApprove:
+  post:
+    tags: [accounts]
+    operationId: approveSharing
+    summary: The owner approves a request and picks the permission
+    parameters:
+      - name: linkId
+        in: path
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/schemas/ApproveSharingInput'
+          example: { permission: read }
+    responses:
+      '200':
+        description: The active link
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/SharingLink'
+      '400':
+        $ref: './common.yaml#/responses/BadRequest'
+      '401':
+        $ref: './common.yaml#/responses/Unauthorized'
+      '404':
+        $ref: './common.yaml#/responses/NotFound'
+
+sharingLinkById:
+  patch:
+    tags: [accounts]
+    operationId: changeSharingPermission
+    summary: The owner changes read or write
+    parameters:
+      - name: linkId
+        in: path
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/schemas/SharingPermissionInput'
+          example: { permission: write }
+    responses:
+      '200':
+        description: The updated link
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/SharingLink'
+      '400':
+        $ref: './common.yaml#/responses/BadRequest'
+      '401':
+        $ref: './common.yaml#/responses/Unauthorized'
+      '404':
+        $ref: './common.yaml#/responses/NotFound'
+  delete:
+    tags: [accounts]
+    operationId: removeSharing
+    summary: Decline or revoke (owner), or leave (the other person)
+    description: Access ends at once.
+    parameters:
+      - name: linkId
+        in: path
+        required: true
+        schema: { type: string }
+    responses:
+      '204':
+        description: Removed
+      '401':
+        $ref: './common.yaml#/responses/Unauthorized'
+      '404':
+        $ref: './common.yaml#/responses/NotFound'
 
 # US-12: doctor dashboard
 doctorPatients:
@@ -632,7 +584,7 @@ doctorPatients:
     operationId: getDoctorDashboard
     summary: '[Planned] One row per linked patient, the ones needing attention first (US-12)'
     description: |
-      Doctor only. Days are Asia/Phnom_Penh calendar days.
+      Covers the people who share their data with you. Days are Asia/Phnom_Penh calendar days.
       A patient needs attention when the latest reading is out of range, or 3 or more readings are out of range in 7 days,
       or 2 or more days were missed in 7 days.
     responses:
@@ -668,7 +620,7 @@ patientNotes:
     tags: [accounts]
     operationId: listNotes
     summary: '[Planned] Notes on a patient, newest first (US-19)'
-    description: The patient, and linked doctors and caretakers.
+    description: The owner of the data, and people they share it with.
     parameters:
       - name: patientId
         in: path
@@ -698,7 +650,7 @@ patientNotes:
     tags: [accounts]
     operationId: addNote
     summary: '[Planned] Add a note to a patient (US-19)'
-    description: Linked doctors only.
+    description: People the owner shares their data with.
     parameters:
       - name: patientId
         in: path
@@ -750,11 +702,8 @@ schemas:
       emailVerified: { type: boolean }
   RegisterInput:
     type: object
-    required: [role, email, password]
+    required: [email, password]
     properties:
-      role:
-        type: string
-        enum: [patient, caretaker, family, doctor]
       nameEn: { type: string, maxLength: 100 }
       nameKm: { type: string, maxLength: 100 }
       email: { type: string, format: email }
@@ -785,70 +734,76 @@ schemas:
     allOf:
       - $ref: '#/schemas/User'
       - type: object
-        required: [linkCount]
+        required: [suspendedAt, createdAt]
         properties:
-          linkCount: { type: integer, description: Active links }
-  ChangeRoleInput:
+          suspendedAt: { type: [string, 'null'], format: date-time }
+          createdAt: { type: string, format: date-time }
+  AdminLink:
     type: object
-    required: [role]
+    required: [id, person, permission, status, createdAt]
     properties:
-      role:
-        $ref: './common.yaml#/schemas/Role'
-  Relation:
-    type: string
-    enum: [doctor, caretaker, family]
-  CreateInviteCodeInput:
+      id: { type: string }
+      person:
+        type: object
+        required: [id, nameEn, nameKm, email, phone]
+        properties:
+          id: { type: string }
+          nameEn: { type: string }
+          nameKm: { type: string }
+          email: { type: [string, 'null'] }
+          phone: { type: [string, 'null'] }
+      permission: { type: string, enum: [read, write] }
+      status: { type: string, enum: [active, pending] }
+      createdAt: { type: string, format: date-time }
+  SharingCode:
     type: object
-    required: [relation]
+    required: [code, expiresAt]
     properties:
-      relation:
-        $ref: '#/schemas/Relation'
-  InviteCode:
-    type: object
-    required: [code, relation, expiresAt]
-    properties:
-      code: { type: string, pattern: '^[0-9]{6}$' }
-      relation:
-        $ref: '#/schemas/Relation'
+      code: { type: string, pattern: '^([0-9]{6}|[A-Za-z0-9_-]{32})$' }
       expiresAt: { type: string, format: date-time }
-  RedeemCodeInput:
+  RedeemSharingCodeInput:
     type: object
     required: [code]
     properties:
-      code: { type: string, pattern: '^[0-9]{6}$' }
-  InviteByPhoneInput:
+      code: { type: string, pattern: '^([0-9]{6}|[A-Za-z0-9_-]{32})$' }
+  SharingPermissionInput:
     type: object
-    required: [phone, relation]
+    required: [permission]
     properties:
-      phone: { type: string }
-      relation:
-        $ref: '#/schemas/Relation'
-  UpdateLinkInput:
+      permission: { type: string, enum: [read, write] }
+  ApproveSharingInput:
     type: object
-    required: [status]
     properties:
-      status: { type: string, enum: [active] }
-  Person:
+      permission: { type: string, enum: [read, write], default: read }
+  SharingLink:
     type: object
-    required: [id, nameEn, nameKm]
+    required: [id, person, permission, status, createdAt]
     properties:
       id: { type: string }
-      nameEn: { type: string }
-      nameKm: { type: string }
-  Link:
-    type: object
-    required: [id, patient, user, relation, status, initiatedByPatient, createdAt]
-    properties:
-      id: { type: string }
-      patient:
-        $ref: '#/schemas/Person'
-      user:
-        $ref: '#/schemas/Person'
-      relation:
-        $ref: '#/schemas/Relation'
-      status: { type: string, enum: [active, pending, revoked] }
-      initiatedByPatient: { type: boolean }
+      person:
+        type: object
+        required: [id, nameEn, nameKm, email, phone]
+        properties:
+          id: { type: string }
+          nameEn: { type: string }
+          nameKm: { type: string }
+          email: { type: [string, 'null'] }
+          phone: { type: [string, 'null'] }
+      permission: { type: string, enum: [read, write] }
+      status: { type: string, enum: [pending, active] }
       createdAt: { type: string, format: date-time }
+  SharingList:
+    type: object
+    required: [sharedByMe, sharedWithMe]
+    properties:
+      sharedByMe:
+        type: array
+        items:
+          $ref: '#/schemas/SharingLink'
+      sharedWithMe:
+        type: array
+        items:
+          $ref: '#/schemas/SharingLink'
   Patient:
     type: object
     required: [id, nameEn, nameKm, age, conditionsEn, conditionsKm]
