@@ -1,7 +1,7 @@
 // OCR flow (US-07, US-08, US-09). Owner: Phak.
-//  - glucose meter photos (US-08): read on the phone with ML Kit (ocr/mlkit_reader.dart),
-//    parsed by ocr/glucose_parser.dart; unreadable or unsafe → typing with the photo (US-09)
-//  - BP monitor photos (US-07, Sprint 2): still simulated, numbers near the last reading
+//  - glucose & BP monitor photos (US-08, US-07): read on the phone with ML Kit
+//    (ocr/mlkit_reader.dart), parsed by ocr/glucose_parser.dart and ocr/bp_parser.dart;
+//    unreadable or unsafe → typing with the photo (US-09)
 //  - demo "clear" photos return the numbers printed on them (132/84, 72; 118 mg/dL)
 //  - the demo "blurry" photo fails → typing, with the photo still visible
 // The hand-over to the reading form is the contract in the plan:
@@ -9,6 +9,7 @@
 // Glucose is always handed over in mg/dL; an mmol/L reading is converted and marked "please check".
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kDebugMode;
@@ -19,8 +20,11 @@ import '../../data/types.dart';
 import '../../state/app_state.dart';
 import '../../widgets/widgets.dart';
 import '../shell.dart';
+import 'ocr/bp_parser.dart';
 import 'ocr/glucose_parser.dart';
+import 'ocr/image_crop.dart';
 import 'ocr/mlkit_reader.dart';
+import 'ocr/ocr_token.dart';
 import 'ocr/token_dump.dart';
 import 'reading_form_screen.dart';
 
@@ -68,31 +72,85 @@ class _OcrScreenState extends State<OcrScreen> {
     ));
   }
 
-  /// US-08: read a real glucose meter photo.
-  Future<void> _readGlucose(String path) async {
+  /// Reads [path] with ML Kit (center-cropped LCD first, then full frame) and parses with [parse].
+  Future<T?> _readWithCrop<T>(
+    String path,
+    T Function(List<OcrToken>) parse,
+    bool Function(T) isFallback,
+    String label,
+  ) async {
     setState(() {
       _photo = path;
       _phase = _Phase.reading;
     });
-    GlucoseResult result;
+    String? croppedPath;
     try {
-      final tokens = await _ml.read(path);
-      result = parseGlucose(tokens);
+      List<OcrToken> tokens = const [];
+      T? result;
+      croppedPath = await cropCenterToTemp(path);
+      if (croppedPath != null) {
+        tokens = await _ml.read(croppedPath);
+        result = parse(tokens);
+      }
+      if (result == null || isFallback(result)) {
+        tokens = await _ml.read(path);
+        result = parse(tokens);
+      }
       if (kDebugMode) {
-        debugPrint('OCR glucose $result from $tokens');
+        debugPrint('OCR $label $result from $tokens');
         await TokenDump.add(path.split(RegExp(r'[/\\]')).last, tokens);
       }
+      return result;
     } catch (e) {
-      if (kDebugMode) debugPrint('OCR glucose failed: $e');
-      result = const GlucoseResult(fallback: true, reason: 'ocr error');
+      if (kDebugMode) debugPrint('OCR $label failed: $e');
+      return null;
+    } finally {
+      if (croppedPath != null) {
+        try {
+          await File(croppedPath).delete();
+        } catch (_) {}
+      }
     }
+  }
+
+  /// US-08: read a real glucose meter photo.
+  Future<void> _readGlucose(String path) async {
+    final result = await _readWithCrop<GlucoseResult>(
+      path,
+      parseGlucose,
+      (r) => r.fallback || r.mgdl == null,
+      'glucose',
+    );
     if (!mounted) return;
-    final mgdl = result.mgdl;
-    if (result.fallback || mgdl == null) {
+    final mgdl = result?.mgdl;
+    if (result == null || result.fallback || mgdl == null) {
       setState(() => _phase = _Phase.failed); // US-09
       return;
     }
     _goToForm(Prefill(glucose: mgdl, lowConfidence: result.lowConfidenceFields).withPhoto(path));
+  }
+
+  /// US-07: read a real BP monitor photo.
+  Future<void> _readBp(String path) async {
+    final result = await _readWithCrop<BpResult>(
+      path,
+      parseBp,
+      (r) => r.fallback || r.systolic == null || r.diastolic == null || r.pulse == null,
+      'bp',
+    );
+    if (!mounted) return;
+    if (result == null || result.fallback || result.systolic == null || result.diastolic == null || result.pulse == null) {
+      setState(() => _phase = _Phase.failed); // US-09
+      return;
+    }
+    _goToForm(
+      Prefill(
+        systolic: result.systolic,
+        diastolic: result.diastolic,
+        pulse: result.pulse,
+        lowConfidence: result.flagged,
+      ).withPhoto(path),
+    );
   }
 
   /// OCR spike (#70): read many glucose photos and share the ML Kit tokens
@@ -162,11 +220,8 @@ class _OcrScreenState extends State<OcrScreen> {
   Future<void> _openCamera() async {
     XFile? file;
     try {
-      // Glucose: higher quality, so the thin LCD segments survive JPEG compression.
-      file = await ImagePicker().pickImage(
-        source: ImageSource.camera,
-        imageQuality: widget.device == OcrDevice.glucose ? 90 : 60,
-      );
+      // High quality so thin 7-segment LCD digits survive JPEG compression.
+      file = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 90);
     } catch (_) {
       setState(() => _denied = true);
       return;
@@ -175,7 +230,7 @@ class _OcrScreenState extends State<OcrScreen> {
     if (widget.device == OcrDevice.glucose) {
       await _readGlucose(file.path);
     } else {
-      _simulate(file.path); // US-07 real OCR comes in Sprint 2 (T87)
+      await _readBp(file.path);
     }
   }
 
@@ -256,7 +311,6 @@ class _OcrScreenState extends State<OcrScreen> {
         ],
         children: [
           ...identity,
-          if (widget.device == OcrDevice.bp) AppBanner(kind: BannerKind.warning, text: t('bpDemoWarning')),
           if (_denied) AppBanner(kind: BannerKind.warning, text: t('cameraDenied')),
           AppCard(children: [
             AppText(t('ocrHowTo'), variant: TextVariant.heading),
@@ -289,7 +343,7 @@ class _OcrScreenState extends State<OcrScreen> {
                 onPressed: () => _simulate('demo:bp-blurry'),
               ),
           ]),
-          if (kDebugMode && widget.device == OcrDevice.glucose)
+          if (kDebugMode)
             AppCard(children: [
               AppText(t('ocrBenchTitle'), variant: TextVariant.label, weight: W.semibold, color: C.textMuted),
               AppText(t('ocrBenchNote'), variant: TextVariant.caption, color: C.textMuted),
