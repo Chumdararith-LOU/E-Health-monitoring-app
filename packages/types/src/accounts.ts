@@ -59,7 +59,8 @@ export interface AdminUserDto extends UserDto {
 }
 
 export interface SuspendUserInput {
-  suspended: boolean;
+  suspended?: boolean;
+  role?: 'user'; // takes doctor status away
 }
 
 export interface AdminLinkDto {
@@ -117,4 +118,31 @@ export interface SharingListDto {
 
 export interface SharingPermissionInput {
   permission: 'read' | 'write';
+}
+
+// ---- doctor applications ----
+
+export interface DoctorApplicationDto {
+  id: string;
+  status: 'pending' | 'approved' | 'rejected';
+  licenseNo: string;
+  createdAt: string;
+  reviewedAt: string | null;
+  rejectReason: string | null;
+}
+
+export interface AdminDoctorApplicationDto extends DoctorApplicationDto {
+  documentMime: 'image/jpeg' | 'image/png' | 'application/pdf' | string;
+  documentSize: number;
+  applicant: {
+    id: string;
+    nameEn: string;
+    nameKm: string;
+    email: string | null;
+    phone: string | null;
+  };
+}
+
+export interface RejectApplicationInput {
+  reason: string;
 }

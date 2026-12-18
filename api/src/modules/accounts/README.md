@@ -73,3 +73,11 @@ Error keys the apps must translate: `errors.invalid_credentials`, `errors.email_
 | `GET /sharing`                                   | anyone       | `sharedByMe` and `sharedWithMe`                                                       |
 
 New error keys for the apps: `errors.own_code`, `errors.already_linked` (and `errors.invalid_code`).
+
+## Doctors
+
+- Roles: `user`, `doctor`, `admin`. Anyone registers as a `user`; admins come only from the command.
+- To become a doctor: `POST /doctor-applications?licenseNo=...` with the licence photo or PDF as the body (5 MB, type checked by its first bytes). An admin approves or rejects with a reason.
+- The file goes to the document store (`documents.ts`): `STORAGE_DRIVER=local` is a private folder, `s3` is a private bucket (`S3_BUCKET`, `AWS_REGION`, optional `S3_ENDPOINT` for MinIO). The database only keeps the key.
+- `requireAuth` takes the role from the database on every request, so approving or revoking applies at once.
+- New error keys: `errors.unsupported_document`, `errors.application_pending`, `errors.already_doctor`, `errors.already_reviewed`.

@@ -14,10 +14,11 @@ export function startup(db: Db): void {
   registerAccessChecker((user, patientId) => canViewPatient(db, user, patientId));
   registerAccountCheck(async (user) => {
     const [row] = await db
-      .select({ suspendedAt: users.suspendedAt })
+      .select({ role: users.role, suspendedAt: users.suspendedAt })
       .from(users)
       .where(eq(users.id, user.id));
-    return !row?.suspendedAt;
+    if (!row) return user.role; // not in this database (a token from elsewhere): keep what it says
+    return row.suspendedAt ? false : row.role;
   });
 }
 

@@ -5,7 +5,7 @@ export type Language = 'km' | 'en';
 export type ISODateTime = string;
 
 // Roles agreed in the requirements doc; shared by all modules.
-export const ROLES = ['user', 'admin'] as const;
+export const ROLES = ['user', 'doctor', 'admin'] as const;
 export type Role = (typeof ROLES)[number];
 
 export type AuthUser = { id: string; role: Role; name: string };

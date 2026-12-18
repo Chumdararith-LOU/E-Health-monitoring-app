@@ -50,7 +50,7 @@ export function userFromDto(dto: UserDto): User {
   return {
     id: dto.id,
     // The old screens still know patient/doctor/...; the API only says user or admin.
-    role: dto.role === 'admin' ? 'admin' : 'patient',
+    role: dto.role === 'admin' || dto.role === 'doctor' ? dto.role : 'patient',
     nameEn: dto.nameEn,
     nameKm: dto.nameKm,
     phone: dto.phone ?? dto.email ?? '',
