@@ -3,6 +3,9 @@ import 'package:sqflite/sqflite.dart';
 
 import 'types.dart';
 
+/// Blood pressure, pulse and blood sugar have their own boxes. Only extra measures are "fields".
+const _builtInFieldIds = {'systolic', 'diastolic', 'pulse', 'glucose'};
+
 /// A pending reading row queued in SQLite for `POST /api/v1/sync/push`.
 class PendingReadingRow {
   const PendingReadingRow({
@@ -503,6 +506,7 @@ class LocalDb {
       }
 
       for (final f in pull.fields) {
+        if (_builtInFieldIds.contains(f.id)) continue; // the app already has these four
         await txn.insert(
           'local_custom_fields',
           {
@@ -621,6 +625,7 @@ class LocalDb {
       ],
       fields: [
         for (final f in fieldRows)
+          if (!_builtInFieldIds.contains(f['id'])) // an older sync stored these as extras
           CustomField(
             id: f['id'] as String,
             nameEn: f['name_en'] as String,
