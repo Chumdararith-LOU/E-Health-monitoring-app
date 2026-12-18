@@ -69,11 +69,13 @@ adminRouter.get('/', validate({ query: listQuery }), async (req, res) => {
   res.json({ users: rows.map(toAdminUser) });
 });
 
-const suspendBody = z.object({ suspended: z.boolean() });
+const changeBody = z
+  .object({ suspended: z.boolean().optional(), role: z.literal('user').optional() })
+  .refine((body) => body.suspended !== undefined || body.role !== undefined);
 
-adminRouter.patch('/:userId', validate({ body: suspendBody }), async (req, res) => {
+adminRouter.patch('/:userId', validate({ body: changeBody }), async (req, res) => {
   const db = dbOf(req);
-  const { suspended }: z.infer<typeof suspendBody> = req.body;
+  const { suspended, role }: z.infer<typeof changeBody> = req.body;
   const row = await findUser(db, req.params.userId as string);
   // also stops an admin locking themself out
   if (row.role === 'admin') {
@@ -82,7 +84,14 @@ adminRouter.patch('/:userId', validate({ body: suspendBody }), async (req, res) 
   const now = new Date().toISOString();
   const [updated] = await db
     .update(users)
-    .set({ suspendedAt: suspended ? (row.suspendedAt ?? now) : null, updatedAt: now })
+    .set({
+      ...(suspended === undefined
+        ? {}
+        : { suspendedAt: suspended ? (row.suspendedAt ?? now) : null }),
+      // the only role change an admin can make: take doctor status away
+      ...(role === 'user' && row.role === 'doctor' ? { role: 'user' as const } : {}),
+      updatedAt: now,
+    })
     .where(eq(users.id, row.id))
     .returning();
   res.json(toAdminUser(updated));

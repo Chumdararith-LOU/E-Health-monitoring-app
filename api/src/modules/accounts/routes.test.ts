@@ -131,8 +131,8 @@ describe('POST /auth/login', () => {
         .post('/api/v1/auth/login')
         .send({ identifier, password: '123456' });
       expect(res.status).toBe(200);
-      expect(res.body.user).toMatchObject({ id: 'd1', role: 'user' });
-      expect(await verifyToken(res.body.token)).toMatchObject({ id: 'd1', role: 'user' });
+      expect(res.body.user).toMatchObject({ id: 'd1', role: 'doctor' });
+      expect(await verifyToken(res.body.token)).toMatchObject({ id: 'd1', role: 'doctor' });
     }
   });
 

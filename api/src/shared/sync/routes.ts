@@ -12,7 +12,7 @@ import type {
   SyncReminderDto,
   SyncUserDto,
 } from '@ehealth/types';
-import { and, eq, gt, inArray, or } from 'drizzle-orm';
+import { and, eq, gt, inArray, ne, or } from 'drizzle-orm';
 import { type Request, Router } from 'express';
 import { z } from 'zod';
 import { canWritePatient, doctorNotes, patientLinks, users } from '../../modules/accounts';
@@ -254,7 +254,7 @@ syncRouter.get(
     let revokedPatientIds: string[] = [];
 
     if (user.role === 'admin') {
-      const everyone = await db.select({ id: users.id }).from(users).where(eq(users.role, 'user'));
+      const everyone = await db.select({ id: users.id }).from(users).where(ne(users.role, 'admin'));
       accessiblePatientIds = everyone.map((p) => p.id);
     } else {
       // your own data, plus everyone who shares theirs with you

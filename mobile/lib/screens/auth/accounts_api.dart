@@ -1,6 +1,10 @@
 // Accounts API calls for the sign-in, register, verify and reset screens (Owner: Phayuk).
 // An extension on the shared ApiClient, so api/api_client.dart stays untouched.
 
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
 import '../../api/api_client.dart';
 import '../../data/types.dart';
 import '../../l10n/strings.dart';
@@ -142,6 +146,90 @@ String? parseShareInput(String raw) {
   return RegExp(r'^\d{6}$').hasMatch(digits) ? digits : null;
 }
 
+const maxDocumentBytes = 5 * 1024 * 1024;
+
+/// What a file really is, from its first bytes. The server checks the same way.
+String? detectDocumentMime(Uint8List bytes) {
+  bool starts(List<int> head) => bytes.length >= head.length && [for (var i = 0; i < head.length; i++) bytes[i] == head[i]].every((x) => x);
+  if (starts([0xff, 0xd8, 0xff])) return 'image/jpeg';
+  if (starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png';
+  if (starts([0x25, 0x50, 0x44, 0x46, 0x2d])) return 'application/pdf';
+  return null;
+}
+
+/// My latest request to become a doctor (`DoctorApplicationDto`).
+class DoctorApplication {
+  const DoctorApplication({required this.status, required this.licenseNo, this.rejectReason});
+
+  final String status; // pending | approved | rejected
+  final String licenseNo;
+  final String? rejectReason;
+
+  bool get pending => status == 'pending';
+  bool get rejected => status == 'rejected';
+
+  factory DoctorApplication.fromJson(Map<String, dynamic> json) => DoctorApplication(
+        status: json['status'] as String,
+        licenseNo: json['licenseNo'] as String,
+        rejectReason: json['rejectReason'] as String?,
+      );
+}
+
+extension DoctorApi on ApiClient {
+  /// `GET /auth/me`.
+  Future<AccountUser> me(String token) async =>
+      AccountUser.fromJson(await requestJson('GET', '/auth/me', token: token));
+
+  /// `GET /doctor-applications/mine`. Null when I never applied.
+  Future<DoctorApplication?> myDoctorApplication(String token) async {
+    final json = await requestJson('GET', '/doctor-applications/mine', token: token);
+    final application = json['application'];
+    return application is Map<String, dynamic> ? DoctorApplication.fromJson(application) : null;
+  }
+
+  /// `POST /doctor-applications`: the photo or PDF goes as the body. The shared client only
+  /// sends JSON text, so this opens its own request.
+  Future<DoctorApplication> applyAsDoctor(
+    String token, {
+    required String licenseNo,
+    required Uint8List bytes,
+    required String mime,
+  }) async {
+    final uri = Uri.parse('$baseUrl/doctor-applications').replace(queryParameters: {'licenseNo': licenseNo});
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+    try {
+      final req = await client.postUrl(uri).timeout(const Duration(seconds: 10));
+      req.headers
+        ..set('Authorization', 'Bearer $token')
+        ..set('Accept', 'application/json')
+        ..contentType = ContentType.parse(mime);
+      req.contentLength = bytes.length;
+      req.add(bytes);
+      final res = await req.close().timeout(const Duration(seconds: 60));
+      final text = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 15));
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        var code = 'http_error';
+        var messageKey = 'errors.internal_error';
+        try {
+          final error = (jsonDecode(text) as Map<String, dynamic>)['error'] as Map<String, dynamic>;
+          code = (error['code'] as String?) ?? code;
+          messageKey = (error['messageKey'] as String?) ?? messageKey;
+        } catch (_) {
+          // not JSON: keep the generic error
+        }
+        throw ApiClientException(status: res.statusCode, code: code, messageKey: messageKey);
+      }
+      return DoctorApplication.fromJson(jsonDecode(text) as Map<String, dynamic>);
+    } on ApiClientException {
+      rethrow;
+    } catch (_) {
+      throw const ApiClientException(status: 0, code: 'network_error', messageKey: 'errors.network');
+    } finally {
+      client.close(force: true);
+    }
+  }
+}
+
 extension SharingApi on ApiClient {
   Future<SharingList> sharing(String token) async =>
       SharingList.fromJson(await requestJson('GET', '/sharing', token: token));
@@ -221,6 +309,7 @@ extension AccountsApi on ApiClient {
 /// Error text for the accounts routes. Other errors use the shared API error texts.
 String accountErrorText(I18n i18n, Object error) {
   if (error is! ApiClientException) return i18n.apiError('errors.internal_error');
+  if (error.status == 413) return i18n.t('docErrTooBig');
   final key = switch (error.code) {
     'invalid_credentials' => 'acctErrInvalidCredentials',
     'invalid_code' => 'acctErrInvalidCode',
@@ -229,6 +318,9 @@ String accountErrorText(I18n i18n, Object error) {
     'too_many_requests' => 'acctErrTooMany',
     'code_cooldown' => 'acctErrCooldown',
     'mail_failed' => 'acctErrMailFailed',
+    'unsupported_document' => 'docErrFile',
+    'application_pending' => 'docErrPending',
+    'already_doctor' => 'docErrAlready',
     'own_code' => 'shrErrOwnCode',
     'already_linked' => 'shrErrAlready',
     'account_suspended' => 'shrErrSuspended',

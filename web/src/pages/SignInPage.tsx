@@ -42,8 +42,8 @@ export function SignInPage() {
         identifier: fromKhmerDigits(id.trim()),
         password: pw,
       });
-      // Until the new UI: the API only knows user/admin, so the demo data says who is a doctor.
-      const portalUser = user.role === 'admin' || userById(user.id)?.role === 'doctor';
+      // the web portal is for doctors and admins; the demo data still knows older doctor accounts
+      const portalUser = user.role === 'admin' || user.role === 'doctor' || userById(user.id)?.role === 'doctor';
       if (!portalUser) setErr({ form: t('errMobileOnly') });
       else dispatch({ type: 'signInApi', user: userFromDto(user), token });
     } catch (error) {

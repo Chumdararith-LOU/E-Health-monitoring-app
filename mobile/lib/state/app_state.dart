@@ -267,8 +267,12 @@ class AppState extends ChangeNotifier {
   /// Real sign-in (`POST /auth/login` or `/auth/register`). Keeps the token and adds the user
   /// to the local data when this phone has not seen them yet.
   void signInWithApi(AppUser apiUser, String apiToken) {
-    if (userById(apiUser.id) == null) {
+    final known = userById(apiUser.id);
+    if (known == null) {
       data = data.copyWith(users: [...data.users, apiUser]);
+    } else if ((apiUser.role == Role.doctor) != (known.role == Role.doctor)) {
+      // approved (or no longer) a doctor since this phone last saw them
+      setUserRole(known.id, apiUser.role, notify: false);
     }
     userId = apiUser.id;
     token = apiToken;
@@ -278,6 +282,25 @@ class AppState extends ChangeNotifier {
     if (_enableLiveApi) {
       unawaited(_hydrateFromApi(apiUser.id, apiToken));
     }
+  }
+
+  /// Switches someone between doctor and not, when the server says their role changed.
+  void setUserRole(String id, Role role, {bool notify = true}) {
+    final u = userById(id);
+    if (u == null || u.role == role) return;
+    final next = AppUser(
+      id: u.id,
+      role: role,
+      nameEn: u.nameEn,
+      nameKm: u.nameKm,
+      phone: u.phone,
+      age: u.age,
+      conditionsEn: u.conditionsEn,
+      conditionsKm: u.conditionsKm,
+    );
+    data = data.copyWith(users: [for (final x in data.users) x.id == id ? next : x]);
+    unawaited(_localDb?.upsertUser(next));
+    if (notify) _changed();
   }
 
   /// Replaces the people who share with me with what the API says now, then loads their readings.

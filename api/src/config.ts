@@ -28,10 +28,23 @@ const schema = z
     MAIL_ENABLED: z.stringbool().default(false),
     RESEND_API_KEY: z.string().min(1).optional(),
     MAIL_FROM: z.string().min(1).optional(),
+    // Doctor documents. local: a private folder (development). s3: a private bucket.
+    STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+    STORAGE_DIR: z.string().min(1).default('./data/documents'),
+    S3_BUCKET: z.string().min(1).optional(),
+    AWS_REGION: z.string().min(1).default('us-east-1'),
+    S3_ENDPOINT: z.string().min(1).optional(), // for MinIO or LocalStack
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production' && !env.JWT_SECRET) {
       ctx.addIssue({ code: 'custom', path: ['JWT_SECRET'], message: 'required in production' });
+    }
+    if (env.STORAGE_DRIVER === 's3' && !env.S3_BUCKET) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['S3_BUCKET'],
+        message: 'required when STORAGE_DRIVER=s3',
+      });
     }
     if (env.MAIL_ENABLED) {
       for (const name of ['RESEND_API_KEY', 'MAIL_FROM'] as const) {
@@ -47,6 +60,7 @@ const schema = z
   })
   .transform((env) => ({
     ...env,
+    STORAGE_DIR: resolve(apiDir, env.STORAGE_DIR),
     DB_FILE: env.DB_FILE === ':memory:' ? env.DB_FILE : resolve(apiDir, env.DB_FILE),
     JWT_SECRET: env.JWT_SECRET ?? DEV_JWT_SECRET,
     DEV_LOGIN:

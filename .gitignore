@@ -58,3 +58,6 @@ infra/terraform/.build/
 # Draw.io temp backups
 *.drawio.bkp
 *.$*
+
+# Local process files and logs from ./ehealth.sh dev
+.dev/

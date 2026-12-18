@@ -9,6 +9,7 @@ import '../../data/ranges.dart';
 import '../../data/types.dart';
 import '../../state/app_state.dart';
 import '../../widgets/widgets.dart';
+import '../auth/doctor_application_screen.dart';
 import '../links/link_screens.dart';
 import '../shell.dart';
 
@@ -118,6 +119,13 @@ class SettingsScreen extends StatelessWidget {
               title: t('linkedPatients'),
               subtitle: st.patients.map(i18n.name).join(', '),
               onTap: () => push(context, const CareTeamScreen()),
+            ),
+          // signed in to the API and not a doctor yet
+          if (st.token != null && user.role != Role.doctor && user.role != Role.admin)
+            ListRow(
+              icon: Mdi.stethoscope,
+              title: t('docBecome'),
+              onTap: () => push(context, const DoctorApplicationScreen()),
             ),
         ],
       ),
