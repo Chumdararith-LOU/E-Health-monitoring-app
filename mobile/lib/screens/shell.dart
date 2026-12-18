@@ -122,8 +122,6 @@ class Shell extends StatefulWidget {
 }
 
 class _ShellState extends State<Shell> {
-  bool _drawerOpen = false;
-
   @override
   Widget build(BuildContext context) {
     final st = AppScope.of(context);
@@ -155,7 +153,6 @@ class _ShellState extends State<Shell> {
         };
 
     final wide = MediaQuery.sizeOf(context).width >= 720;
-    final useDrawer = user.role == Role.doctor && !wide;
     final pages = IndexedStack(
       index: tabs.indexOf(current),
       children: [
@@ -167,49 +164,14 @@ class _ShellState extends State<Shell> {
       ],
     );
     return PopScope(
-      // Give the drawer the first Back press before returning to the patient list.
-      canPop: current == AppTab.home || (useDrawer && _drawerOpen),
+      // Back from any tab goes to Home first.
+      canPop: current == AppTab.home,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) st.setTab(AppTab.home);
       },
       child: Scaffold(
         backgroundColor: C.bg,
-        appBar: AppHeader(title: title(current), showMenu: useDrawer, showConnections: true),
-        onDrawerChanged: (open) => setState(() => _drawerOpen = open),
-        drawer: useDrawer
-            ? Drawer(
-                backgroundColor: C.surface,
-                shape: const RoundedRectangleBorder(),
-                child: SafeArea(
-                  child: ListView(
-                    padding: const EdgeInsets.symmetric(vertical: Sp.md, horizontal: Sp.sm),
-                    children: [
-                      ListTile(
-                        title: AppText(i18n.name(user), weight: W.semibold),
-                        trailing: const CloseButton(color: C.textMuted),
-                      ),
-                      const AppDivider(),
-                      const SizedBox(height: Sp.md),
-                      for (final tab in tabs)
-                        ListTile(
-                          selected: tab == current,
-                          selectedTileColor: C.primarySoft,
-                          leading: Icon(tab == current ? _tabIcons[tab]!.$1 : _tabIcons[tab]!.$2,
-                              color: tab == current ? C.primary : C.textMuted),
-                          title: AppText(label(tab),
-                              variant: TextVariant.body,
-                              weight: tab == current ? W.semibold : W.medium,
-                              color: tab == current ? C.primary : C.text),
-                          onTap: () {
-                            Navigator.pop(context);
-                            st.setTab(tab);
-                          },
-                        ),
-                    ],
-                  ),
-                ),
-              )
-            : null,
+        appBar: AppHeader(title: title(current), showConnections: true),
         body: Row(children: [
           if (wide)
             NavigationRail(
@@ -230,7 +192,7 @@ class _ShellState extends State<Shell> {
             ),
           Expanded(child: pages),
         ]),
-        bottomNavigationBar: wide || useDrawer ? null : _TabBar(tabs: tabs, current: current, label: label, onTap: st.setTab),
+        bottomNavigationBar: wide ? null : _TabBar(tabs: tabs, current: current, label: label, onTap: st.setTab),
       ),
     );
   }
@@ -243,6 +205,60 @@ const _tabIcons = {
   AppTab.reports: (Mdi.chartLine, Mdi.chartLine),
   AppTab.settings: (Mdi.cog, Mdi.cogOutline),
 };
+
+/// The middle tab: a big round button, since recording is what people open the app to do.
+class _RecordButton extends StatelessWidget {
+  const _RecordButton({required this.label, required this.selected, required this.onTap});
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          if (!selected) HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 4),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                key: const ValueKey('record-button'),
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: C.primary,
+                  // a ring marks that Record is the open tab
+                  border: Border.all(color: selected ? C.primarySoft : Colors.transparent, width: 4),
+                  boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 6, offset: Offset(0, 2))],
+                ),
+                child: const Icon(Mdi.plus, size: 32, color: C.onPrimary),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: appStyle(context, label, size: 12.5, weight: selected ? W.semibold : W.medium, color: selected ? C.primary : C.textMuted),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class _TabBar extends StatelessWidget {
   const _TabBar({required this.tabs, required this.current, required this.label, required this.onTap});
@@ -272,6 +288,7 @@ class _TabBar extends StatelessWidget {
                       final on = t == current;
                       final color = on ? C.primary : C.textMuted;
                       final text = label(t);
+                      if (t == AppTab.record) return _RecordButton(label: text, selected: on, onTap: () => onTap(t));
                       return Semantics(
                         button: true,
                         selected: on,

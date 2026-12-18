@@ -177,7 +177,7 @@ void main() {
     expect(tester.widget<TextField>(find.byType(TextField).first).controller?.text, '118');
   });
 
-  testWidgets('doctor can filter patients and switch to a tablet layout', (tester) async {
+  testWidgets('doctor can filter patients, uses the same bottom bar as everyone, and gets a rail on a tablet', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
@@ -191,29 +191,22 @@ void main() {
     await tester.tap(filter);
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(filter).style?.fontWeight, FontWeight.w600);
-    expect(find.text('Reports'), findsNothing);
-    await tester.tap(find.byIcon(Icons.menu));
-    await tester.pumpAndSettle();
-    expect(find.byType(Drawer), findsOneWidget);
+
+    // no side drawer: the bottom bar, with Reports and the round Record button
+    expect(find.byType(Drawer), findsNothing);
+    expect(find.byKey(const ValueKey('record-button')), findsOneWidget);
     await tester.tap(find.text('Reports'));
     await tester.pumpAndSettle();
     expect(state.tab, AppTab.reports);
-    expect(find.byType(Drawer), findsNothing);
-    await tester.tap(find.byIcon(Icons.menu));
-    await tester.pumpAndSettle();
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.byType(Drawer), findsNothing);
-    expect(state.tab, AppTab.reports);
-    await tester.tap(find.byIcon(Icons.menu));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Patients'));
+    await tester.binding.handlePopRoute(); // Back goes to Home first
     await tester.pumpAndSettle();
     expect(state.tab, AppTab.home);
     expect(tester.widget<Text>(filter).style?.fontWeight, FontWeight.w600);
+
     tester.view.physicalSize = const Size(960, 1100);
     await tester.pumpAndSettle();
     expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byKey(const ValueKey('record-button')), findsNothing); // the rail has its own Record item
     expect(tester.widget<Text>(filter).style?.fontWeight, FontWeight.w600);
   });
 
