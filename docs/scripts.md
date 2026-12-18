@@ -50,7 +50,8 @@ This is `mobile/build.sh`, and it also works on its own from the `mobile/` folde
 | `./ehealth.sh mobile apk dev`  | A debug APK that talks to this PC over Wi-Fi (the address is found for you) |
 | `./ehealth.sh mobile apk prod` | A release APK that talks to the hosted API                                  |
 | `./ehealth.sh mobile aab prod` | A release app bundle, for the Play Store                                    |
-| `./ehealth.sh mobile run dev`  | Run on the connected phone or emulator. Add `-d <device id>` to choose one  |
+| `./ehealth.sh mobile run dev`  | Run on the connected phone (picked for you). Add `-d <device id>` to choose |
+| `./ehealth.sh mobile connect <ip:port>` | Connect a phone over Wi-Fi after `adb pair`. The address is remembered, and `run` reconnects to it |
 
 - The APK ends up in `mobile/build/app/outputs/flutter-apk/`.
 - To change the addresses, copy `mobile/build.env.example` to `mobile/build.env` and edit it.

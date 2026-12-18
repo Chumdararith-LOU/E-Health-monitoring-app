@@ -21,7 +21,7 @@ case $area in
   dev) exec bash scripts/dev.sh "$@" ;;
   mobile)
     if [ $# -eq 0 ] || [ "$1" = help ]; then
-      sed -n '2,9p' mobile/build.sh | sed 's/^# \{0,1\}//' | sed 's#\./build.sh#./ehealth.sh mobile#'
+      sed -n '2,10p' mobile/build.sh | sed 's/^# \{0,1\}//' | sed 's#\./build.sh#./ehealth.sh mobile#'
       exit 0
     fi
     exec bash mobile/build.sh "$@"
