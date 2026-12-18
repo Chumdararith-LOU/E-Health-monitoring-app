@@ -16,8 +16,9 @@
     "admin:create": "tsx src/modules/accounts/create-admin-cli.ts"
   },
   "dependencies": {
-    "@electric-sql/pglite": "^0.2.15",
+    "@aws-sdk/client-s3": "^3.1193.0",
     "@ehealth/types": "workspace:*",
+    "@electric-sql/pglite": "^0.2.15",
     "cors": "^2.8.6",
     "drizzle-orm": "^0.45.4",
     "express": "^5.3.0",

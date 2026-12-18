@@ -311,10 +311,11 @@ adminUserById:
   patch:
     tags: [accounts]
     operationId: suspendUser
-    summary: Suspend or restore an account (admin)
+    summary: Suspend or restore an account, or take doctor status away (admin)
     description: |
       A suspended account cannot sign in (`403 account_suspended`) and its existing tokens are refused
       (`401 account_suspended`). Its data and connections are kept. Admins cannot be suspended.
+      `role: user` takes doctor status away; no other role can be set here (doctors come from an approved application).
     parameters:
       - name: userId
         in: path
@@ -326,9 +327,10 @@ adminUserById:
         application/json:
           schema:
             type: object
-            required: [suspended]
+            minProperties: 1
             properties:
               suspended: { type: boolean }
+              role: { type: string, enum: [user] }
           example: { suspended: true }
     responses:
       '200':
@@ -577,42 +579,45 @@ sharingLinkById:
       '404':
         $ref: './common.yaml#/responses/NotFound'
 
-# US-12: doctor dashboard
-doctorPatients:
+# Who can I see: me and everyone who shares with me, with their newest reading and flags.
+# The phone's Home and a doctor's patient list both use this (US-12, US-14).
+overview:
   get:
     tags: [accounts]
-    operationId: getDoctorDashboard
-    summary: '[Planned] One row per linked patient, the ones needing attention first (US-12)'
+    operationId: getOverview
+    summary: Me and the people who share their data with me
     description: |
-      Covers the people who share their data with you. Days are Asia/Phnom_Penh calendar days.
-      A patient needs attention when the latest reading is out of range, or 3 or more readings are out of range in 7 days,
-      or 2 or more days were missed in 7 days.
+      One row for me and one for each person with an active link to me. Days are Asia/Phnom_Penh calendar days.
+      A person needs attention when their newest reading is outside the normal range (see `custom_fields`),
+      or 3 or more of the last 7 days' readings are, or 2 or more of the last 7 days were missed
+      (counted from their first reading, not counting today).
+      Sorted: needs attention first, then newest data, people with no data last.
     responses:
       '200':
-        description: Dashboard rows
+        description: The people I can see
         content:
           application/json:
             schema:
               type: object
-              required: [patients]
+              required: [people]
               properties:
-                patients:
+                people:
                   type: array
                   items:
-                    $ref: '#/schemas/DashboardRow'
+                    $ref: '#/schemas/OverviewPerson'
             example:
-              patients:
-                - patient: { id: p4, nameEn: Meas Sophea, nameKm: មាស សុភា, age: 81, conditionsEn: High blood pressure, conditionsKm: លើសសម្ពាធឈាម }
-                  latest: { measuredAt: '2026-12-08T00:15:00.000Z', values: { systolic: 152, diastolic: 92, pulse: 78 } }
-                  avg7: { systolic: 148, diastolic: 90 }
+              people:
+                - person: { id: p4, nameEn: Meas Sophea, nameKm: មាស សុភា, age: 81, conditionsEn: High blood pressure, conditionsKm: លើសសម្ពាធឈាម }
+                  isMe: false
+                  permission: read
+                  latest: { measuredAt: '2026-12-20T00:15:00.000Z', values: { systolic: 152, diastolic: 92, pulse: 78 } }
                   recordedToday: true
+                  avg7: { systolic: 148, diastolic: 90, pulse: 76 }
                   outOfRange7: 5
                   missedDays7: 0
                   needsAttention: true
       '401':
         $ref: './common.yaml#/responses/Unauthorized'
-      '403':
-        $ref: './common.yaml#/responses/Forbidden'
 
 # US-19 (stretch): doctor notes
 patientNotes:
@@ -676,6 +681,208 @@ patientNotes:
         $ref: './common.yaml#/responses/Unauthorized'
       '403':
         $ref: './common.yaml#/responses/Forbidden'
+
+# Becoming a doctor. The licence photo or PDF is kept in the document store (private folder or S3).
+doctorApplications:
+  post:
+    tags: [accounts]
+    operationId: applyAsDoctor
+    summary: Apply to become a doctor, with a licence photo or PDF
+    description: |
+      The file is the request body, with its own Content-Type (`image/jpeg`, `image/png` or `application/pdf`), up to 5 MB.
+      The server checks the real file type and refuses a file that claims to be another type.
+      The account works as a normal user while the application is pending. One open application per person; 5 per minute.
+    parameters:
+      - name: licenseNo
+        in: query
+        required: true
+        schema: { type: string, minLength: 3, maxLength: 50 }
+    requestBody:
+      required: true
+      content:
+        image/jpeg:
+          schema: { type: string, format: binary }
+        image/png:
+          schema: { type: string, format: binary }
+        application/pdf:
+          schema: { type: string, format: binary }
+    responses:
+      '201':
+        description: The pending application
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/DoctorApplication'
+      '400':
+        description: Wrong or unreadable file type, or a bad licence number
+        content:
+          application/json:
+            schema:
+              $ref: './common.yaml#/schemas/ApiError'
+            example:
+              error: { code: unsupported_document, messageKey: errors.unsupported_document }
+      '401':
+        $ref: './common.yaml#/responses/Unauthorized'
+      '403':
+        $ref: './common.yaml#/responses/Forbidden'
+      '409':
+        description: Already a doctor (`already_doctor`) or one is pending (`application_pending`)
+        content:
+          application/json:
+            schema:
+              $ref: './common.yaml#/schemas/ApiError'
+            example:
+              error: { code: application_pending, messageKey: errors.application_pending }
+      '413':
+        description: The file is over 5 MB
+      '429':
+        $ref: '#/responses/TooManyRequests'
+
+doctorApplicationsMine:
+  get:
+    tags: [accounts]
+    operationId: getMyDoctorApplication
+    summary: The status of my latest application
+    responses:
+      '200':
+        description: The application, or null if I never applied
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [application]
+              properties:
+                application:
+                  oneOf:
+                    - $ref: '#/schemas/DoctorApplication'
+                    - type: 'null'
+      '401':
+        $ref: './common.yaml#/responses/Unauthorized'
+
+adminDoctorApplications:
+  get:
+    tags: [accounts]
+    operationId: listDoctorApplications
+    summary: Applications to review (admin)
+    parameters:
+      - name: status
+        in: query
+        required: false
+        schema: { type: string, enum: [pending, approved, rejected], default: pending }
+    responses:
+      '200':
+        description: Oldest first
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [applications]
+              properties:
+                applications:
+                  type: array
+                  items:
+                    $ref: '#/schemas/AdminDoctorApplication'
+      '401':
+        $ref: './common.yaml#/responses/Unauthorized'
+      '403':
+        $ref: './common.yaml#/responses/Forbidden'
+
+adminDoctorApplicationDocument:
+  get:
+    tags: [accounts]
+    operationId: getDoctorApplicationDocument
+    summary: The licence file of an application (admin)
+    description: The file itself, with its real Content-Type. Never cached, and never shown as another type.
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: The file
+        content:
+          image/jpeg:
+            schema: { type: string, format: binary }
+          image/png:
+            schema: { type: string, format: binary }
+          application/pdf:
+            schema: { type: string, format: binary }
+      '401':
+        $ref: './common.yaml#/responses/Unauthorized'
+      '403':
+        $ref: './common.yaml#/responses/Forbidden'
+      '404':
+        $ref: './common.yaml#/responses/NotFound'
+
+adminDoctorApplicationApprove:
+  post:
+    tags: [accounts]
+    operationId: approveDoctorApplication
+    summary: 'Approve an application: the applicant becomes a doctor (admin)'
+    description: Applies at the applicant's next request, with no new sign-in.
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    responses:
+      '204':
+        description: Approved
+      '401':
+        $ref: './common.yaml#/responses/Unauthorized'
+      '403':
+        $ref: './common.yaml#/responses/Forbidden'
+      '404':
+        $ref: './common.yaml#/responses/NotFound'
+      '409':
+        description: Already decided
+        content:
+          application/json:
+            schema:
+              $ref: './common.yaml#/schemas/ApiError'
+            example:
+              error: { code: already_reviewed, messageKey: errors.already_reviewed }
+
+adminDoctorApplicationReject:
+  post:
+    tags: [accounts]
+    operationId: rejectDoctorApplication
+    summary: Reject, with a reason the applicant can read (admin)
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [reason]
+            properties:
+              reason: { type: string, minLength: 1, maxLength: 500 }
+          example: { reason: The photo is blurry. }
+    responses:
+      '204':
+        description: Rejected. The applicant may apply again.
+      '400':
+        $ref: './common.yaml#/responses/BadRequest'
+      '401':
+        $ref: './common.yaml#/responses/Unauthorized'
+      '403':
+        $ref: './common.yaml#/responses/Forbidden'
+      '404':
+        $ref: './common.yaml#/responses/NotFound'
+      '409':
+        description: Already decided
+        content:
+          application/json:
+            schema:
+              $ref: './common.yaml#/schemas/ApiError'
+            example:
+              error: { code: already_reviewed, messageKey: errors.already_reviewed }
 
 responses:
   TooManyRequests:
@@ -804,22 +1011,25 @@ schemas:
         type: array
         items:
           $ref: '#/schemas/SharingLink'
-  Patient:
+  OverviewPerson:
     type: object
-    required: [id, nameEn, nameKm, age, conditionsEn, conditionsKm]
+    required: [person, isMe, permission, latest, recordedToday, avg7, outOfRange7, missedDays7, needsAttention]
     properties:
-      id: { type: string }
-      nameEn: { type: string }
-      nameKm: { type: string }
-      age: { type: [integer, 'null'] }
-      conditionsEn: { type: [string, 'null'] }
-      conditionsKm: { type: [string, 'null'] }
-  DashboardRow:
-    type: object
-    required: [patient, latest, avg7, recordedToday, outOfRange7, missedDays7, needsAttention]
-    properties:
-      patient:
-        $ref: '#/schemas/Patient'
+      person:
+        type: object
+        required: [id, nameEn, nameKm, age, conditionsEn, conditionsKm]
+        properties:
+          id: { type: string }
+          nameEn: { type: string }
+          nameKm: { type: string }
+          age: { type: [integer, 'null'] }
+          conditionsEn: { type: [string, 'null'] }
+          conditionsKm: { type: [string, 'null'] }
+      isMe: { type: boolean }
+      permission:
+        type: string
+        enum: [self, read, write]
+        description: What I may do for this person. write also lets me add readings.
       latest:
         type: [object, 'null']
         required: [measuredAt, values]
@@ -828,11 +1038,11 @@ schemas:
           values:
             type: object
             additionalProperties: { type: number }
+      recordedToday: { type: boolean }
       avg7:
         type: object
-        description: 7-day average per field; empty when there are no readings
+        description: 7-day average per field; empty when there are no readings that week
         additionalProperties: { type: number }
-      recordedToday: { type: boolean }
       outOfRange7: { type: integer }
       missedDays7: { type: integer }
       needsAttention: { type: boolean }
@@ -851,3 +1061,30 @@ schemas:
       authorName: { type: string }
       text: { type: string }
       createdAt: { type: string, format: date-time }
+  DoctorApplication:
+    type: object
+    required: [id, status, licenseNo, createdAt, reviewedAt, rejectReason]
+    properties:
+      id: { type: string }
+      status: { type: string, enum: [pending, approved, rejected] }
+      licenseNo: { type: string }
+      createdAt: { type: string, format: date-time }
+      reviewedAt: { type: [string, 'null'], format: date-time }
+      rejectReason: { type: [string, 'null'] }
+  AdminDoctorApplication:
+    allOf:
+      - $ref: '#/schemas/DoctorApplication'
+      - type: object
+        required: [documentMime, documentSize, applicant]
+        properties:
+          documentMime: { type: string }
+          documentSize: { type: integer }
+          applicant:
+            type: object
+            required: [id, nameEn, nameKm, email, phone]
+            properties:
+              id: { type: string }
+              nameEn: { type: string }
+              nameKm: { type: string }
+              email: { type: [string, 'null'] }
+              phone: { type: [string, 'null'] }

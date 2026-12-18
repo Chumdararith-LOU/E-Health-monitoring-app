@@ -26,13 +26,14 @@ erDiagram
 
 | Table | Purpose | Key Columns |
 | --- | --- | --- |
-| `users` | Everyone who signs in; `role` is `user` or `admin` | `id` (PK), `role`, `name_en`, `name_km`, `phone` (unique), `email` (unique), `password_hash`, `email_verified_at`, `suspended_at`, `preferred_lang`, `age`, `conditions_en`, `conditions_km`, `created_at`, `updated_at` |
+| `users` | Everyone who signs in; `role` is `user`, `doctor` or `admin` | `id` (PK), `role`, `name_en`, `name_km`, `phone` (unique), `email` (unique), `password_hash`, `email_verified_at`, `suspended_at`, `preferred_lang`, `age`, `conditions_en`, `conditions_km`, `created_at`, `updated_at` |
 | `patient_links` | Controls who can view a patient (`canView`) | `id` (PK), `patient_id` (owner), `user_id`, `permission` (`read`/`write`), `status` (`active`/`pending`/`revoked`), `initiated_by_patient`, `created_at`, `updated_at` |
 | `invite_codes` | Sharing secrets, one use: 6-digit code (10 minutes) or link token (24 hours) (US-03) | `code` (PK), `patient_id` (owner), `expires_at`, `used_at`, `created_at` |
 | `doctor_notes` | Clinical notes on a patient's report (US-19) | `id` (PK), `patient_id`, `author_id`, `text`, `created_at`, `deleted_at` |
 | `auth_codes` | 6-digit email codes to verify email or reset password (US-01) | `id` (PK), `user_id`, `purpose`, `code_hash`, `attempts`, `expires_at`, `used_at`, `created_at` |
+| `doctor_applications` | A user asking to become a doctor; an admin decides (US-12) | `id` (PK), `user_id`, `license_no`, `document_key`, `document_mime`, `document_size`, `status` (`pending`/`approved`/`rejected`), `reject_reason`, `reviewed_by`, `reviewed_at`, `created_at`, `updated_at`. One `pending` row per user. The file is in the document store, not the database |
 
-An account is a `user` or an `admin`. A `patient_links` row shares the owner's data (`patient_id`) with another user (`user_id`), in that direction only: `read` views, `write` also logs readings for the owner. Other modules use `canViewPatient` / `canWritePatient` from `accounts/index.ts`.
+An account is a `user`, a `doctor` or an `admin`. A doctor is a user whose licence an admin approved. A `patient_links` row shares the owner's data (`patient_id`) with another user (`user_id`), in that direction only: `read` views, `write` also logs readings for the owner. Other modules use `canViewPatient` / `canWritePatient` from `accounts/index.ts`.
 
 ### 2. `readings` (`api/src/modules/readings/schema.ts`)
 

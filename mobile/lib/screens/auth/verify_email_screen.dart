@@ -16,6 +16,8 @@ class VerifyEmailScreen extends StatefulWidget {
     required this.token,
     required this.onFinished,
     this.sendOnOpen = false,
+    this.notice,
+    this.noticeIsWarning = false,
   });
 
   final String email;
@@ -26,6 +28,10 @@ class VerifyEmailScreen extends StatefulWidget {
 
   /// True when the code was not just sent (sign-in of an unverified account).
   final bool sendOnOpen;
+
+  /// Something to tell the person first, e.g. what happened to their licence.
+  final String? notice;
+  final bool noticeIsWarning;
 
   @override
   State<VerifyEmailScreen> createState() => _VerifyEmailScreenState();
@@ -97,6 +103,8 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
     return StackPage(
       title: t('acctVerifyTitle'),
       child: AppScreen(children: [
+        if (widget.notice != null)
+          AppBanner(kind: widget.noticeIsWarning ? BannerKind.warning : BannerKind.success, text: widget.notice!),
         AppBanner(text: t('acctVerifyIntro', {'email': widget.email})),
         if (_errForm != null) AppBanner(kind: BannerKind.error, text: _errForm!),
         AppField(

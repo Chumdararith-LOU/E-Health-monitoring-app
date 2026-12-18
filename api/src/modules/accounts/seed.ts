@@ -41,7 +41,7 @@ const SEED_USERS: (typeof users.$inferInsert)[] = [
   },
   {
     id: devUsers.doctor.id,
-    role: 'user',
+    role: 'doctor',
     nameEn: devUsers.doctor.name,
     nameKm: 'វេជ្ជ. កែវ រតនា',
     phone: '012000004',
@@ -163,7 +163,7 @@ const SEED_USERS: (typeof users.$inferInsert)[] = [
   },
   {
     id: 'd1',
-    role: 'user',
+    role: 'doctor',
     nameEn: 'Dr. Lim Bunthoeun',
     nameKm: 'វេជ្ជ. លឹម ប៊ុនធឿន',
     phone: '023 900 100',
@@ -171,7 +171,7 @@ const SEED_USERS: (typeof users.$inferInsert)[] = [
   },
   {
     id: 'd2',
-    role: 'user',
+    role: 'doctor',
     nameEn: 'Dr. Ouk Malis',
     nameKm: 'វេជ្ជ. អ៊ុក ម៉ាលីស',
     phone: '023 900 200',
@@ -283,6 +283,14 @@ export async function seedAccounts(db: Db): Promise<void> {
       patientId: 'p4',
       userId: 'c1',
       permission: 'write',
+      status: 'active',
+      initiatedByPatient: true,
+    },
+    {
+      id: 'link-f1-p2',
+      patientId: 'p2',
+      userId: 'f1',
+      permission: 'read',
       status: 'active',
       initiatedByPatient: true,
     },

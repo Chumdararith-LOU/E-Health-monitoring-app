@@ -10,6 +10,7 @@ import 'package:ehealth_mobile/l10n/strings.dart';
 import 'package:ehealth_mobile/state/app_state.dart';
 import 'package:ehealth_mobile/widgets/charts.dart';
 import 'package:flutter/material.dart';
+import 'support/fixtures.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -186,26 +187,6 @@ void main() {
     expect(pickFieldStat(liveSummary, 'systolic', demoStat).avg, 128);
   });
 
-  test('AppState.signIn fetches dev token asynchronously and signOut clears it', () async {
-    final api = ApiClient(
-      baseUrl: 'http://example.test/api/v1',
-      transport: (_, __, ___, ____) async => ApiHttpResponse(
-        statusCode: 200,
-        body: jsonEncode({
-          'token': 'dev-jwt-patient',
-          'user': {'id': 'u-1', 'role': 'patient', 'name': 'Sok Dara'},
-        }),
-      ),
-    );
-    final st = AppState(persist: false, api: api);
-    st.signIn('p1');
-    await Future<void>.delayed(Duration.zero);
-
-    expect(st.token, 'dev-jwt-patient');
-    st.signOut();
-    expect(st.token, isNull);
-  });
-
   test('API error translations have identical Khmer and English keys', () {
     expect(apiErrorsKm.keys.toSet(), apiErrorsEn.keys.toSet());
     final kmI18n = I18n(Lang.km, Numerals.western);
@@ -259,59 +240,23 @@ void main() {
     expect(uris[1].queryParameters, {'field': 'systolic', 'from': '2026-11-10', 'to': '2026-11-20'});
   });
 
-  testWidgets('US-14 patient home displays live API 7-day averages from ReportsRepository', (tester) async {
+  testWidgets('US-13 a family member sees the people who share with them, and cannot record for them', (tester) async {
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 2.75;
     addTearDown(tester.view.reset);
 
-    final fakeRepo = FakeReportsRepository((patientId, fieldKeys, days, token, {from, to}) async {
-      return LivePatientReport(
-        summary: PatientSummaryDto(
-          patientId: patientId,
-          from: '2026-11-19',
-          to: '2026-11-25',
-          fields: const [
-            FieldSummaryDto(fieldKey: 'systolic', min: 141, max: 141, avg: 141, count: 3),
-            FieldSummaryDto(fieldKey: 'diastolic', min: 89, max: 89, avg: 89, count: 3),
-            FieldSummaryDto(fieldKey: 'glucose', min: 123, max: 123, avg: 123, count: 3),
-          ],
-          missedDays: 4,
-          outOfRangeCount: 3,
-        ),
-        series: const {},
-      );
-    });
-
-    final state = AppState(persist: false, enableLiveApi: false, reportsRepo: fakeRepo);
+    final state = AppState(persist: false, enableLiveApi: false, initialData: makeSeed());
     await state.load();
     state.setSettings(state.settings.copyWith(lang: Lang.en));
-    state.signIn('p1');
-    state.token = 'live-test-token';
+    state.signInForTest('f1');
 
     await tester.pumpWidget(EHealthApp(state: state));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(find.textContaining('141/89'), 200, scrollable: find.byType(Scrollable).first);
-    expect(find.textContaining('141/89'), findsOneWidget);
-    expect(find.textContaining('123'), findsWidgets);
-  });
-
-  testWidgets('US-13 family view is read-only and hides Record tab and button', (tester) async {
-    tester.view.physicalSize = const Size(1080, 2340);
-    tester.view.devicePixelRatio = 2.75;
-    addTearDown(tester.view.reset);
-
-    final state = AppState(persist: false, enableLiveApi: false);
-    await state.load();
-    state.setSettings(state.settings.copyWith(lang: Lang.en));
-    state.signIn('f1');
-
-    await tester.pumpWidget(EHealthApp(state: state));
-    await tester.pumpAndSettle();
-
-    expect(find.text('View only'), findsOneWidget);
+    // everyone has a Record tab, but a person who only allowed "view" cannot be recorded for
     expect(find.text('Record now'), findsNothing);
-    expect(state.visibleTabs.contains(AppTab.record), isFalse);
+    expect(state.canRecord(state.patient!.id), isFalse);
+    expect(state.visibleTabs.contains(AppTab.record), isTrue);
   });
 
   test('AppState.saveReading and deleteReading sync CRUD calls to ApiClient and reconcile server ID', () async {

@@ -37,6 +37,7 @@ class Mdi {
   static const chartLine = IconData(0xf012a, fontFamily: _f);
   static const check = IconData(0xf012c, fontFamily: _f);
   static const checkCircle = IconData(0xf05e0, fontFamily: _f);
+  static const closeCircle = IconData(0xf0159, fontFamily: _f);
   static const checkCircleOutline = IconData(0xf05e1, fontFamily: _f);
   static const chevronDown = IconData(0xf0140, fontFamily: _f);
   static const chevronLeft = IconData(0xf0141, fontFamily: _f);

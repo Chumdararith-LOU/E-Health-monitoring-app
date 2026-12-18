@@ -1,6 +1,7 @@
 import 'package:ehealth_mobile/data/types.dart';
 import 'package:ehealth_mobile/screens/auth/accounts_api.dart';
 import 'package:ehealth_mobile/state/app_state.dart';
+import 'support/fixtures.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _token = 'AbCdEfGhIjKlMnOpQrStUvWxYz012_-9';
@@ -30,7 +31,7 @@ void main() {
   });
 
   test('people who share with me appear after me, with their permission', () async {
-    final st = AppState(persist: false, enableLiveApi: false);
+    final st = AppState(persist: false, enableLiveApi: false, initialData: makeSeed());
     st.signInWithApi(_user('me'), 'jwt');
     await st.setSharedWithMe(
       [_user('viewer-only'), _user('can-add')],

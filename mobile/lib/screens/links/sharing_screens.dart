@@ -179,7 +179,10 @@ class _SharingScreenState extends State<SharingScreen> with _SharingData {
           ),
         ],
         children: [
-          AppBanner(icon: Mdi.shieldAccountOutline, text: t('shrHint')),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: InfoButton(title: t('shrTitle'), body: t('shrHint')),
+          ),
           if (error != null) AppBanner(kind: BannerKind.error, text: error!),
           if (mine.any((l) => l.pending)) ...[
             SectionTitle(t('shrRequests')),

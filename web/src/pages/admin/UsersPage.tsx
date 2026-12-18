@@ -9,6 +9,7 @@ import {
   accountErrorText,
   apiAdminUsers,
   apiCutLink,
+  apiRevokeDoctor,
   apiSuspendUser,
   apiUserLinks,
 } from '../accountsApi';
@@ -74,6 +75,25 @@ export function UsersPage() {
       const next = await apiSuspendUser(u.id, suspended, token);
       setUsers((all) => all?.map((x) => (x.id === next.id ? next : x)) ?? null);
       toast({ message: t(suspended ? 'admSuspendedDone' : 'admRestoredDone', { name }) });
+    } catch (err) {
+      fail(err);
+    }
+  };
+
+  const revokeDoctor = async (u: AdminUserDto) => {
+    if (!token) return;
+    const ok = await confirm({
+      title: t('docRevokeTitle', { name: i18n.name(u) }),
+      body: t('docRevokeBody'),
+      confirmLabel: t('docRevoke'),
+      danger: true,
+      icon: 'doctor',
+    });
+    if (!ok) return;
+    try {
+      const next = await apiRevokeDoctor(u.id, token);
+      setUsers((all) => all?.map((x) => (x.id === next.id ? next : x)) ?? null);
+      toast({ message: t('docRevokedDone', { name: i18n.name(u) }) });
     } catch (err) {
       fail(err);
     }
@@ -206,11 +226,24 @@ export function UsersPage() {
                       ) : (
                         <Badge kind="normal">{t('status_active')}</Badge>
                       )}
+                      {u.role === 'doctor' ? (
+                        <>
+                          {' '}
+                          <Badge kind="info" icon="doctor">
+                            {t('docDoctor')}
+                          </Badge>
+                        </>
+                      ) : null}
                     </td>
                     <td style={{ textAlign: 'right' }}>
                       <Button small variant="ghost" icon="link" onClick={() => showLinks(u)}>
                         {t('admLinks')}
                       </Button>
+                      {u.role === 'doctor' ? (
+                        <Button small variant="ghost-danger" onClick={() => revokeDoctor(u)}>
+                          {t('docRevoke')}
+                        </Button>
+                      ) : null}
                       {u.role !== 'admin' ? (
                         <Button
                           small

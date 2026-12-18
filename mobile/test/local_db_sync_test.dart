@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:ehealth_mobile/api/api_client.dart';
 import 'package:ehealth_mobile/data/local_db.dart';
-import 'package:ehealth_mobile/data/seed.dart';
+import 'support/fixtures.dart';
 import 'package:ehealth_mobile/data/types.dart';
 import 'package:ehealth_mobile/state/app_state.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,7 +15,7 @@ void main() {
     final db = LocalDb(factory: databaseFactoryFfi, dbPath: inMemoryDatabasePath);
     final state = AppState(persist: false, enableLiveApi: false, localDb: db);
     await state.load();
-    state.signIn('p1');
+    state.signInForTest('p1');
 
     final offlineReading = Reading(
       id: 'offline-reading-1',
@@ -46,7 +46,7 @@ void main() {
 
   test('syncNow pushes pending readings, applies pulled updates/tombstones, and wipes revoked patients', () async {
     final db = LocalDb(factory: databaseFactoryFfi, dbPath: inMemoryDatabasePath);
-    await db.seedIfEmpty(makeSeed());
+    await db.replaceAll(makeSeed());
 
     final offlineReading = Reading(
       id: 'offline-reading-2',
@@ -125,5 +125,24 @@ void main() {
     expect(state.data.readings.any((r) => r.id == 'server-reading-99'), isTrue);
     expect(state.data.readings.any((r) => r.patientId == 'p4'), isFalse);
     await db.close();
+  });
+
+  test('the four built-in measures from a sync are not shown as extra fields', () async {
+    final db = LocalDb(factory: databaseFactoryFfi, dbPath: inMemoryDatabasePath);
+    CustomField f(String id, String en) =>
+        CustomField(id: id, nameEn: en, nameKm: en, unit: 'u', decimals: 0, min: 0, max: 500);
+    await db.applyPullResponse(SyncPullData(
+      serverTime: '2026-12-19T00:00:00.000Z',
+      revokedPatientIds: const [],
+      users: const [],
+      links: const [],
+      fields: [f('systolic', 'Systolic'), f('diastolic', 'Diastolic'), f('pulse', 'Pulse'), f('glucose', 'Sugar'), f('weight', 'Weight')],
+      readings: const [],
+      deletedReadingIds: const [],
+      notes: const [],
+      deletedNoteIds: const [],
+    ));
+    final snap = await db.loadSnapshot();
+    expect(snap.fields.map((x) => x.id), ['weight']);
   });
 }
