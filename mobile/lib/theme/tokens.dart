@@ -88,12 +88,12 @@ class Touch {
 
 /// Type scale in dp before the user's text-size setting is applied.
 enum TextVariant {
-  display(28), // big reading values
-  title(21),
-  heading(18),
-  body(15),
-  label(14),
-  caption(13);
+  display(34), // big reading values
+  title(25),
+  heading(21),
+  body(18),
+  label(16),
+  caption(14.5);
 
   const TextVariant(this.size);
   final double size;

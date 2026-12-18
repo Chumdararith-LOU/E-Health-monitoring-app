@@ -44,7 +44,7 @@ TextStyle appStyle(
     fontFamilyFallback: [khmer ? Fonts.latin : Fonts.khmer],
     fontSize: (size ?? variant.size) * st.settings.textScale,
     fontWeight: (weight ?? _defaultWeight(variant)).weight,
-    height: khmer ? 1.6 : 1.3,
+    height: khmer ? 1.45 : 1.25,
     color: color,
   );
 }

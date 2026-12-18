@@ -329,18 +329,25 @@ class _ReportsScreenState extends State<ReportsScreen> {
             }))
         .join(', ');
 
-    Widget rangeValues(Stat stat, int decimals) =>
-        Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Mdi.arrowDownBold, size: 13, color: C.textMuted),
-          const SizedBox(width: 3),
-          AppText(i18n.n(stat.min, decimals),
-              variant: TextVariant.caption, color: C.textMuted),
-          const SizedBox(width: Sp.xs),
-          Icon(Mdi.arrowUpBold, size: 13, color: C.textMuted),
-          const SizedBox(width: 3),
-          AppText(i18n.n(stat.max, decimals),
-              variant: TextVariant.caption, color: C.textMuted),
-        ]);
+    Widget rangeValues(Stat stat, int decimals) => Wrap(
+          spacing: Sp.xs,
+          runSpacing: 2,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Mdi.arrowDownBold, size: 13, color: C.textMuted),
+              const SizedBox(width: 3),
+              AppText(i18n.n(stat.min, decimals),
+                  variant: TextVariant.caption, color: C.textMuted),
+            ]),
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Mdi.arrowUpBold, size: 13, color: C.textMuted),
+              const SizedBox(width: 3),
+              AppText(i18n.n(stat.max, decimals),
+                  variant: TextVariant.caption, color: C.textMuted),
+            ]),
+          ],
+        );
 
     Widget overviewRow(
             IconData icon,
