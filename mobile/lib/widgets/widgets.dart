@@ -7,6 +7,7 @@ export 'button.dart';
 export 'charts.dart';
 export 'controls.dart';
 export 'feedback.dart';
+export 'info_button.dart';
 export 'layout.dart';
 export 'photo.dart';
 export 'pickers.dart';

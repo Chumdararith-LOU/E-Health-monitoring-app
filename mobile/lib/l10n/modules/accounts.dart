@@ -150,6 +150,15 @@ const Map<String, String> accountsKm = {
   'docErrTooBig': 'ឯកសារធំពេក (អតិបរមា ៥ MB)។',
   'docErrPending': 'អ្នកមានសំណើកំពុងរង់ចាំរួចហើយ។',
   'docErrAlready': 'អ្នកជាវេជ្ជបណ្ឌិតរួចហើយ។',
+
+  // home
+  'homeMe': 'ខ្ញុំ',
+  'homePeople': 'ជ្រើសរើសអ្នកដែលត្រូវមើល',
+  'homeNoReadings': 'មិនទាន់មានលទ្ធផល',
+  'homeConnections': 'ការភ្ជាប់',
+  'homeInfoTitle': 'អំពីទំព័រនេះ',
+  'homeInfoUser': 'ទំព័រនេះបង្ហាញម្នាក់ម្តង។ ចុចលើឈ្មោះនៅខាងលើ ដើម្បីប្តូរទៅអ្នកដែលចែករំលែកលទ្ធផលរបស់គាត់ជាមួយអ្នក។ អ្នកអាចបញ្ចូលលទ្ធផលសម្រាប់ខ្លួនឯង និងសម្រាប់អ្នកដែលអនុញ្ញាត។',
+  'homeInfoDoctor': 'អ្នកដែលត្រូវយកចិត្តទុកដាក់នៅខាងលើ៖ លទ្ធផលចុងក្រោយរបស់គាត់ក្រៅកម្រិតធម្មតា ឬលទ្ធផល ៣ ដងឡើងក្នុង ៧ ថ្ងៃក្រោយ ឬខកខាន ២ ថ្ងៃឡើងក្នុង ៧ ថ្ងៃ។',
 };
 
 const Map<String, String> accountsEn = {
@@ -301,4 +310,13 @@ const Map<String, String> accountsEn = {
   'docErrTooBig': 'That file is too big (5 MB at most).',
   'docErrPending': 'You already have an application waiting.',
   'docErrAlready': 'You are already a doctor.',
+
+  // home
+  'homeMe': 'Me',
+  'homePeople': 'Choose a person',
+  'homeNoReadings': 'No readings yet',
+  'homeConnections': 'Connections',
+  'homeInfoTitle': 'About this page',
+  'homeInfoUser': 'This page shows one person at a time. Tap the name at the top to switch to someone who shares their readings with you. You can add readings for yourself, and for people who allowed it.',
+  'homeInfoDoctor': 'People who need attention are first: their newest reading is outside the normal range, or 3 or more of the last 7 days are, or they missed 2 or more of the last 7 days.',
 };

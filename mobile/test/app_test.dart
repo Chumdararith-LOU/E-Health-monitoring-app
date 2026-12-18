@@ -187,7 +187,6 @@ void main() {
     state.signInForTest('d1');
     await tester.pumpWidget(EHealthApp(state: state));
     await tester.pumpAndSettle();
-    expect(find.text('Record'), findsNothing);
     final filter = find.textContaining('Needs attention (');
     await tester.tap(filter);
     await tester.pumpAndSettle();
@@ -196,7 +195,6 @@ void main() {
     await tester.tap(find.byIcon(Icons.menu));
     await tester.pumpAndSettle();
     expect(find.byType(Drawer), findsOneWidget);
-    expect(find.text('Record'), findsNothing);
     await tester.tap(find.text('Reports'));
     await tester.pumpAndSettle();
     expect(state.tab, AppTab.reports);

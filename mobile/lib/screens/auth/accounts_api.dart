@@ -230,6 +230,104 @@ extension DoctorApi on ApiClient {
   }
 }
 
+/// One row of `GET /overview` (`OverviewPersonDto`): me, or someone who shares with me.
+class OverviewPerson {
+  const OverviewPerson({
+    required this.id,
+    required this.nameEn,
+    required this.nameKm,
+    required this.isMe,
+    required this.permission,
+    required this.latest,
+    required this.recordedToday,
+    required this.outOfRange7,
+    required this.missedDays7,
+    required this.needsAttention,
+    this.age,
+    this.conditionsEn,
+    this.conditionsKm,
+    this.latestAt,
+  });
+
+  final String id;
+  final String nameEn;
+  final String nameKm;
+  final int? age;
+  final String? conditionsEn;
+  final String? conditionsKm;
+  final bool isMe;
+  final String permission; // self | read | write
+  final DateTime? latestAt;
+  final Map<String, double> latest;
+  final bool recordedToday;
+  final int outOfRange7;
+  final int missedDays7;
+  final bool needsAttention;
+
+  bool get canWrite => permission == 'self' || permission == 'write';
+
+  factory OverviewPerson.fromJson(Map<String, dynamic> json) {
+    final person = json['person'] as Map<String, dynamic>;
+    final latest = json['latest'] as Map<String, dynamic>?;
+    return OverviewPerson(
+      id: person['id'] as String,
+      nameEn: person['nameEn'] as String,
+      nameKm: person['nameKm'] as String,
+      age: (person['age'] as num?)?.toInt(),
+      conditionsEn: person['conditionsEn'] as String?,
+      conditionsKm: person['conditionsKm'] as String?,
+      isMe: json['isMe'] as bool,
+      permission: json['permission'] as String,
+      latestAt: latest == null ? null : DateTime.parse(latest['measuredAt'] as String).toLocal(),
+      latest: {
+        for (final e in ((latest?['values'] as Map<String, dynamic>?) ?? const {}).entries) e.key: (e.value as num).toDouble(),
+      },
+      recordedToday: json['recordedToday'] as bool,
+      outOfRange7: (json['outOfRange7'] as num).toInt(),
+      missedDays7: (json['missedDays7'] as num).toInt(),
+      needsAttention: json['needsAttention'] as bool,
+    );
+  }
+
+  /// Saved on the phone so Home has something to show before the server answers.
+  Map<String, Object?> toJson() => {
+        'person': {
+          'id': id,
+          'nameEn': nameEn,
+          'nameKm': nameKm,
+          'age': age,
+          'conditionsEn': conditionsEn,
+          'conditionsKm': conditionsKm,
+        },
+        'isMe': isMe,
+        'permission': permission,
+        'latest': latestAt == null ? null : {'measuredAt': latestAt!.toUtc().toIso8601String(), 'values': latest},
+        'recordedToday': recordedToday,
+        'outOfRange7': outOfRange7,
+        'missedDays7': missedDays7,
+        'needsAttention': needsAttention,
+      };
+
+  AppUser toAppUser() => AppUser(
+        id: id,
+        role: Role.patient,
+        nameEn: nameEn,
+        nameKm: nameKm,
+        phone: '',
+        age: age,
+        conditionsEn: conditionsEn,
+        conditionsKm: conditionsKm,
+      );
+}
+
+extension OverviewApi on ApiClient {
+  /// `GET /overview`: me and the people who share with me.
+  Future<List<OverviewPerson>> overview(String token) async {
+    final json = await requestJson('GET', '/overview', token: token);
+    return [for (final p in json['people'] as List<dynamic>) OverviewPerson.fromJson(p as Map<String, dynamic>)];
+  }
+}
+
 extension SharingApi on ApiClient {
   Future<SharingList> sharing(String token) async =>
       SharingList.fromJson(await requestJson('GET', '/sharing', token: token));

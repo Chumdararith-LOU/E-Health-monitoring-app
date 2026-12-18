@@ -12,6 +12,7 @@ import '../state/app_state.dart';
 import '../widgets/widgets.dart';
 import 'history/history_screen.dart';
 import 'home/home_screen.dart';
+import 'links/sharing_screens.dart';
 import 'record/record_screen.dart';
 import 'reports/reports_screen.dart';
 import 'settings/settings_screen.dart';
@@ -28,10 +29,13 @@ void goToTab(BuildContext context, AppTab tab) {
 
 /// White header with a left-aligned title, like the design's native stack header.
 class AppHeader extends StatelessWidget implements PreferredSizeWidget {
-  const AppHeader({super.key, required this.title, this.showBack = false, this.showMenu = false});
+  const AppHeader({super.key, required this.title, this.showBack = false, this.showMenu = false, this.showConnections = false});
   final String title;
   final bool showBack;
   final bool showMenu;
+
+  /// The people icon that opens data sharing, with a badge when someone is waiting for an answer.
+  final bool showConnections;
 
   @override
   Size get preferredSize => const Size.fromHeight(64);
@@ -41,20 +45,16 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
     final scale = AppScope.of(context).settings.textScale;
     return AppBar(
       toolbarHeight: 64,
-      actions: [
-        Padding(
-          padding: const EdgeInsets.only(right: Sp.lg),
-          child: AppText(AppScope.of(context).i18n.t('demo'), variant: TextVariant.caption, color: C.textMuted),
-        ),
-      ],
+      // top left; with a menu button there (doctor drawer) it moves to the right
+      actions: [if (showConnections && showMenu) const _ConnectionsButton()],
       backgroundColor: C.surface,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
       systemOverlayStyle: SystemUiOverlayStyle.dark,
       automaticallyImplyLeading: showMenu,
-      leading: showBack ? const BackButton(color: C.primary) : null,
-      titleSpacing: showBack || showMenu ? 0 : Sp.lg,
+      leading: showBack ? const BackButton(color: C.primary) : (showConnections && !showMenu ? const _ConnectionsButton() : null),
+      titleSpacing: showBack || showMenu || showConnections ? 0 : Sp.lg,
       title: Semantics(
         header: true,
         child: Text(
@@ -65,6 +65,35 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
         ),
       ),
       shape: const Border(bottom: BorderSide(color: C.border)),
+    );
+  }
+}
+
+class _ConnectionsButton extends StatelessWidget {
+  const _ConnectionsButton();
+
+  @override
+  Widget build(BuildContext context) {
+    final st = AppScope.of(context);
+    return Semantics(
+      button: true,
+      label: st.i18n.t('homeConnections'),
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => push(context, const SharingScreen()),
+        child: SizedBox(
+          width: 56,
+          height: 56,
+          child: Center(
+            child: Badge(
+              isLabelVisible: st.pendingRequests > 0,
+              label: Text('${st.pendingRequests}'),
+              child: const Icon(Mdi.accountGroupOutline, size: 28, color: C.primary),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -145,7 +174,7 @@ class _ShellState extends State<Shell> {
       },
       child: Scaffold(
         backgroundColor: C.bg,
-        appBar: AppHeader(title: title(current), showMenu: useDrawer),
+        appBar: AppHeader(title: title(current), showMenu: useDrawer, showConnections: true),
         onDrawerChanged: (open) => setState(() => _drawerOpen = open),
         drawer: useDrawer
             ? Drawer(
