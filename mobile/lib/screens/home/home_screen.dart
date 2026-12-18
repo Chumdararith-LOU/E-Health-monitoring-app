@@ -158,8 +158,7 @@ class _UserHome extends StatelessWidget {
     final status = _statusOf(st, st.patient?.id);
     return AppScreen(children: [
       Gap(children: [
-        const Flexible(child: PersonChip()),
-        const Spacer(),
+        const Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: PersonChip())),
         InfoButton(title: t('homeInfoTitle'), body: t('homeInfoUser')),
       ]),
       if (status != null) _SubjectCard(status),

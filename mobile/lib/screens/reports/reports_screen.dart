@@ -18,6 +18,7 @@ import '../../data/types.dart';
 import '../../state/app_state.dart';
 import '../../widgets/widgets.dart';
 import '../history/reading_detail_screen.dart';
+import '../home/person_picker.dart';
 import '../shell.dart';
 
 /// 7, 30, 90 days; -1 = custom.
@@ -411,7 +412,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         );
 
     return AppScreen(children: [
-      const PatientSwitcher(),
+      const PersonChip(),
       Segmented<int>(
         label: t('period'),
         value: _period,

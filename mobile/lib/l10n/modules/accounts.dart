@@ -159,6 +159,7 @@ const Map<String, String> accountsKm = {
   'homeInfoTitle': 'អំពីទំព័រនេះ',
   'homeInfoUser': 'ទំព័រនេះបង្ហាញម្នាក់ម្តង។ ចុចលើឈ្មោះនៅខាងលើ ដើម្បីប្តូរទៅអ្នកដែលចែករំលែកលទ្ធផលរបស់គាត់ជាមួយអ្នក។ អ្នកអាចបញ្ចូលលទ្ធផលសម្រាប់ខ្លួនឯង និងសម្រាប់អ្នកដែលអនុញ្ញាត។',
   'homeInfoDoctor': 'អ្នកដែលត្រូវយកចិត្តទុកដាក់នៅខាងលើ៖ លទ្ធផលចុងក្រោយរបស់គាត់ក្រៅកម្រិតធម្មតា ឬលទ្ធផល ៣ ដងឡើងក្នុង ៧ ថ្ងៃក្រោយ ឬខកខាន ២ ថ្ងៃឡើងក្នុង ៧ ថ្ងៃ។',
+  'recordInfo': 'អ្នកអាចកត់ត្រាលទ្ធផលសម្រាប់ខ្លួនឯង និងសម្រាប់អ្នកដែលអនុញ្ញាតឲ្យអ្នកបញ្ចូលប៉ុណ្ណោះ។ អ្នកដែលអនុញ្ញាតតែឲ្យមើល នឹងមានរូបសោ។',
 };
 
 const Map<String, String> accountsEn = {
@@ -319,4 +320,5 @@ const Map<String, String> accountsEn = {
   'homeInfoTitle': 'About this page',
   'homeInfoUser': 'This page shows one person at a time. Tap the name at the top to switch to someone who shares their readings with you. You can add readings for yourself, and for people who allowed it.',
   'homeInfoDoctor': 'People who need attention are first: their newest reading is outside the normal range, or 3 or more of the last 7 days are, or they missed 2 or more of the last 7 days.',
+  'recordInfo': 'You can add readings for yourself, and for people who allowed you to add. People who only allowed viewing have a lock.',
 };

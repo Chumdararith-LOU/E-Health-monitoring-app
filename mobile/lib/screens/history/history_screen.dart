@@ -7,6 +7,7 @@ import '../../data/stats.dart';
 import '../../data/types.dart';
 import '../../state/app_state.dart';
 import '../../widgets/widgets.dart';
+import '../home/person_picker.dart';
 import '../shell.dart';
 import 'reading_detail_screen.dart';
 
@@ -56,7 +57,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: gapped([
-          if (st.user?.role != Role.patient) const PatientSwitcher(),
+          const PersonChip(),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Gap(children: [

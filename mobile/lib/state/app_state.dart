@@ -247,6 +247,14 @@ class AppState extends ChangeNotifier {
     return best ?? me;
   }
 
+  /// Who a new reading is for: the chosen person if I may add readings for them, otherwise me.
+  /// A reading never goes to someone else by accident.
+  AppUser? get recordSubject {
+    final chosen = patient;
+    if (chosen != null && canRecord(chosen.id)) return chosen;
+    return user;
+  }
+
   bool canView(String patientId) => patientId == userId || patients.any((p) => p.id == patientId);
 
   /// Anyone can record for themselves, and for people who gave them "add" permission.

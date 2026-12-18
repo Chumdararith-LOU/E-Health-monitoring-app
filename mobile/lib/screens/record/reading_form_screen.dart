@@ -81,7 +81,7 @@ class _ReadingFormScreenState extends State<ReadingFormScreen> {
   bool _submitted = false;
   bool _done = false;
 
-  String get _patientId => _existing?.patientId ?? widget.patientId ?? _st.patient?.id ?? '';
+  String get _patientId => _existing?.patientId ?? widget.patientId ?? _st.recordSubject?.id ?? '';
 
   @override
   void initState() {
