@@ -9,6 +9,7 @@ import 'package:ehealth_mobile/l10n/en.dart';
 import 'package:ehealth_mobile/l10n/strings.dart';
 import 'package:ehealth_mobile/screens/auth/accounts_api.dart';
 import 'package:ehealth_mobile/state/app_state.dart';
+import 'support/fixtures.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final _jpeg = Uint8List.fromList([0xff, 0xd8, 0xff, 0xe0, ...utf8.encode('licence photo')]);
@@ -110,7 +111,7 @@ void main() {
   });
 
   test('signing in again after approval makes the person a doctor here too, and back', () {
-    final st = AppState(persist: false, enableLiveApi: false);
+    final st = AppState(persist: false, enableLiveApi: false, initialData: makeSeed());
     st.signInWithApi(_user('me', Role.patient), 'jwt');
     expect(st.user?.role, Role.patient);
 
@@ -124,7 +125,7 @@ void main() {
   });
 
   test('setUserRole changes one person and leaves others alone', () {
-    final st = AppState(persist: false, enableLiveApi: false);
+    final st = AppState(persist: false, enableLiveApi: false, initialData: makeSeed());
     final seeded = st.data.users.firstWhere((u) => u.role == Role.caretaker);
     st.setUserRole(seeded.id, Role.doctor);
     expect(st.userById(seeded.id)?.role, Role.doctor);

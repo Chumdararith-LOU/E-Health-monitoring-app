@@ -9,7 +9,7 @@ import '../../data/stats.dart';
 import '../../data/types.dart';
 import '../../state/app_state.dart';
 import '../../widgets/widgets.dart';
-import '../links/link_screens.dart';
+import '../links/sharing_screens.dart';
 import '../shell.dart';
 import 'patient_detail_screen.dart';
 import 'patient_overview.dart';
@@ -84,7 +84,7 @@ class _LinkedPatientsHome extends StatelessWidget {
             action: AppButton(
               label: t('linkPatient'),
               icon: Mdi.linkVariantPlus,
-              onPressed: () => push(context, const LinkPatientScreen()),
+              onPressed: () => push(context, const AddPersonScreen()),
             ),
           ),
         ]),

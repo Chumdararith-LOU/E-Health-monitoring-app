@@ -10,6 +10,7 @@ import 'package:ehealth_mobile/l10n/strings.dart';
 import 'package:ehealth_mobile/state/app_state.dart';
 import 'package:ehealth_mobile/widgets/charts.dart';
 import 'package:flutter/material.dart';
+import 'support/fixtures.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -186,26 +187,6 @@ void main() {
     expect(pickFieldStat(liveSummary, 'systolic', demoStat).avg, 128);
   });
 
-  test('AppState.signIn fetches dev token asynchronously and signOut clears it', () async {
-    final api = ApiClient(
-      baseUrl: 'http://example.test/api/v1',
-      transport: (_, __, ___, ____) async => ApiHttpResponse(
-        statusCode: 200,
-        body: jsonEncode({
-          'token': 'dev-jwt-patient',
-          'user': {'id': 'u-1', 'role': 'patient', 'name': 'Sok Dara'},
-        }),
-      ),
-    );
-    final st = AppState(persist: false, api: api);
-    st.signIn('p1');
-    await Future<void>.delayed(Duration.zero);
-
-    expect(st.token, 'dev-jwt-patient');
-    st.signOut();
-    expect(st.token, isNull);
-  });
-
   test('API error translations have identical Khmer and English keys', () {
     expect(apiErrorsKm.keys.toSet(), apiErrorsEn.keys.toSet());
     final kmI18n = I18n(Lang.km, Numerals.western);
@@ -282,10 +263,10 @@ void main() {
       );
     });
 
-    final state = AppState(persist: false, enableLiveApi: false, reportsRepo: fakeRepo);
+    final state = AppState(persist: false, enableLiveApi: false, reportsRepo: fakeRepo, initialData: makeSeed());
     await state.load();
     state.setSettings(state.settings.copyWith(lang: Lang.en));
-    state.signIn('p1');
+    state.signInForTest('p1');
     state.token = 'live-test-token';
 
     await tester.pumpWidget(EHealthApp(state: state));
@@ -301,10 +282,10 @@ void main() {
     tester.view.devicePixelRatio = 2.75;
     addTearDown(tester.view.reset);
 
-    final state = AppState(persist: false, enableLiveApi: false);
+    final state = AppState(persist: false, enableLiveApi: false, initialData: makeSeed());
     await state.load();
     state.setSettings(state.settings.copyWith(lang: Lang.en));
-    state.signIn('f1');
+    state.signInForTest('f1');
 
     await tester.pumpWidget(EHealthApp(state: state));
     await tester.pumpAndSettle();

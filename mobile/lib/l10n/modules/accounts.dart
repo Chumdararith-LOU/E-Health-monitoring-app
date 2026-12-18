@@ -13,8 +13,6 @@ const Map<String, String> accountsKm = {
   'errPasswordShort': 'ពាក្យសម្ងាត់ត្រូវមានយ៉ាងតិច {n} តួ។',
   'errNoAccount': 'រកមិនឃើញគណនីដែលមានលេខទូរស័ព្ទនេះទេ។ សូមពិនិត្យលេខ ហើយសាកម្តងទៀត។',
   'errAdminWeb': 'គណនីអ្នកគ្រប់គ្រងប្រើកម្មវិធីវេប។',
-  'demoAccounts': 'គណនីសាកល្បង',
-  'demoAccountsHint': 'ចុចលើតួនាទីណាមួយ ដើម្បីចូលជាអ្នកប្រើសាកល្បង។ ពាក្យសម្ងាត់៖ 123456',
   'signOut': 'ចាកចេញ',
   'signOutConfirm': 'ចាកចេញពីទូរស័ព្ទនេះ?',
 
@@ -52,7 +50,6 @@ const Map<String, String> accountsKm = {
   'alreadyLinked': 'អ្នកបានភ្ជាប់ជាមួយអ្នកជំងឺនេះរួចហើយ។',
   'linkedSince': 'បានភ្ជាប់តាំងពី {date}',
   'expiresAt': 'ផុតកំណត់ {date} ម៉ោង {time}',
-  'demoCodeHint': 'សាកល្បង៖ សាកលេខកូដ 246810',
   'approved': 'បានអនុម័ត',
   'declined': 'បានបដិសេធ',
   'cancelInvite': 'បោះបង់ការអញ្ជើញ',
@@ -167,8 +164,6 @@ const Map<String, String> accountsEn = {
   'errPasswordShort': 'Password must have at least {n} characters.',
   'errNoAccount': 'No account found with this phone number. Check the number and try again.',
   'errAdminWeb': 'Admin accounts use the web app.',
-  'demoAccounts': 'Demo accounts',
-  'demoAccountsHint': 'Tap a role to sign in as a test user. Password for all: 123456',
   'signOut': 'Sign out',
   'signOutConfirm': 'Sign out of this phone?',
 
@@ -206,7 +201,6 @@ const Map<String, String> accountsEn = {
   'alreadyLinked': 'You are already linked to this patient.',
   'linkedSince': 'Linked since {date}',
   'expiresAt': 'Expires {date} at {time}',
-  'demoCodeHint': 'Demo: try code 246810',
   'approved': 'Approved',
   'declined': 'Declined',
   'cancelInvite': 'Cancel invite',

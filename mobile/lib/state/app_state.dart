@@ -14,7 +14,6 @@ import '../api/api_client.dart';
 import '../api/reports_repository.dart';
 import '../data/dates.dart';
 import '../data/local_db.dart';
-import '../data/seed.dart';
 import '../data/types.dart';
 import '../l10n/strings.dart';
 import 'sync_service.dart';
@@ -36,9 +35,11 @@ class AppState extends ChangeNotifier {
     ApiClient? api,
     ReportsRepository? reportsRepo,
     LocalDb? localDb,
+    DataState? initialData, // only tests start with data; the app starts empty
   })  : _persist = persist,
         _enableLiveApi = enableLiveApi,
         api = api ?? ApiClient(),
+        data = initialData ?? const DataState.empty(),
         _localDb = localDb ?? (persist ? LocalDb() : null) {
     this.reportsRepo = reportsRepo ?? ApiReportsRepository(this.api);
     if (_localDb != null) {
@@ -54,7 +55,7 @@ class AppState extends ChangeNotifier {
   SyncService? _syncService;
 
   bool ready = false;
-  DataState data = makeSeed();
+  DataState data;
   Settings settings = const Settings();
   String? userId;
   String? token;
@@ -62,6 +63,9 @@ class AppState extends ChangeNotifier {
   int pendingSyncCount = 0;
   bool isSyncing = false;
   DateTime? lastSyncedAt;
+
+  /// Whose data is saved on this phone. Someone else signing in starts from nothing.
+  String? _dataOwnerId;
 
   /// People who share their data with the signed-in account (from `GET /sharing`).
   Set<String> _sharedOwnerIds = {};
@@ -93,8 +97,8 @@ class AppState extends ChangeNotifier {
     }
     if (_localDb != null) {
       try {
-        await _localDb.seedIfEmpty(data);
         data = await _localDb.loadSnapshot();
+        _dataOwnerId = await _localDb.getMeta('owner_user_id');
         pendingSyncCount = await _localDb.countPendingSync();
       } catch (_) {
         // fallback to in-memory seed if SQLite fails to open
@@ -252,21 +256,23 @@ class AppState extends ChangeNotifier {
 
   // ---------- actions ----------
 
-  void signIn(String id) {
+  /// Signs in without a server, for tests only.
+  @visibleForTesting
+  void signInForTest(String id) {
     userId = id;
     token = null;
     selectedPatientId = null;
     tab = AppTab.home;
     _changed();
-    final target = userById(id);
-    if (_enableLiveApi && target != null) {
-      unawaited(_fetchDevToken(id, target.role));
-    }
   }
 
   /// Real sign-in (`POST /auth/login` or `/auth/register`). Keeps the token and adds the user
   /// to the local data when this phone has not seen them yet.
   void signInWithApi(AppUser apiUser, String apiToken) {
+    if (_dataOwnerId != null && _dataOwnerId != apiUser.id) {
+      data = const DataState.empty();
+      _sharedOwnerIds = {};
+    }
     final known = userById(apiUser.id);
     if (known == null) {
       data = data.copyWith(users: [...data.users, apiUser]);
@@ -279,9 +285,27 @@ class AppState extends ChangeNotifier {
     selectedPatientId = null;
     tab = AppTab.home;
     _changed();
-    if (_enableLiveApi) {
-      unawaited(_hydrateFromApi(apiUser.id, apiToken));
+    unawaited(_openSession(apiUser, apiToken));
+  }
+
+  // After signing in: forget a previous person's data, then load this one's from the server.
+  Future<void> _openSession(AppUser apiUser, String activeToken) async {
+    final db = _localDb;
+    if (db != null) {
+      try {
+        if (_dataOwnerId != null && _dataOwnerId != apiUser.id) {
+          await db.clear();
+        }
+        await db.upsertUser(apiUser);
+        await db.setMeta('owner_user_id', apiUser.id);
+      } catch (_) {
+        // the phone's database is a cache: carry on without it
+      }
     }
+    _dataOwnerId = apiUser.id;
+    if (!_enableLiveApi) return;
+    unawaited(_hydrateFromApi(apiUser.id, activeToken));
+    await syncNow();
   }
 
   /// Switches someone between doctor and not, when the server says their role changed.
@@ -357,18 +381,6 @@ class AppState extends ChangeNotifier {
         for (final r in before.readings) if (_sharedOwnerIds.contains(r.patientId)) r,
       ],
     );
-  }
-
-  Future<void> _fetchDevToken(String id, Role role) async {
-    try {
-      final res = await api.devLogin(role);
-      if (_disposed || userId != id) return;
-      token = res.token;
-      _changed();
-      unawaited(_hydrateFromApi(id, res.token));
-    } catch (_) {
-      // API not running — standalone demo mode continues without a token.
-    }
   }
 
   Future<void> _hydrateFromApi(String expectedUserId, String activeToken) async {
@@ -563,12 +575,6 @@ class AppState extends ChangeNotifier {
 
   void removeLink(String id) {
     data = data.copyWith(links: data.links.where((l) => l.id != id).toList());
-    _changed();
-  }
-
-  void resetData() {
-    data = makeSeed();
-    selectedPatientId = null;
     _changed();
   }
 }

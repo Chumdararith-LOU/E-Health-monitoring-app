@@ -1,6 +1,6 @@
 import 'package:ehealth_mobile/app.dart';
 import 'package:ehealth_mobile/data/ranges.dart';
-import 'package:ehealth_mobile/data/seed.dart';
+import 'support/fixtures.dart';
 import 'package:ehealth_mobile/data/stats.dart';
 import 'package:ehealth_mobile/data/types.dart';
 import 'package:ehealth_mobile/l10n/en.dart';
@@ -131,7 +131,7 @@ void main() {
     tester.view.devicePixelRatio = 2.75;
     addTearDown(tester.view.reset);
 
-    final state = AppState(persist: false, enableLiveApi: false);
+    final state = AppState(persist: false, enableLiveApi: false, initialData: makeSeed());
     await state.load();
     await tester.pumpWidget(EHealthApp(state: state));
     await tester.pumpAndSettle();
@@ -140,8 +140,7 @@ void main() {
     state.setSettings(state.settings.copyWith(lang: Lang.en));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(find.text('Patient').hitTestable(), 300, scrollable: find.byType(Scrollable).first);
-    await tester.tap(find.text('Patient'));
+    state.signInForTest('p1');
     await tester.pumpAndSettle();
     expect(find.text('Not recorded yet today'), findsOneWidget);
     expect(find.text('Record now'), findsOneWidget);
@@ -155,10 +154,10 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final state = AppState(persist: false, enableLiveApi: false);
+    final state = AppState(persist: false, enableLiveApi: false, initialData: makeSeed());
     await state.load();
     state.setSettings(state.settings.copyWith(lang: Lang.en));
-    state.signIn('c1');
+    state.signInForTest('c1');
     state.setTab(AppTab.record);
     final original = state.patient!;
     final other = state.patients.firstWhere((p) => p.id != original.id);
@@ -182,10 +181,10 @@ void main() {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
-    final state = AppState(persist: false, enableLiveApi: false);
+    final state = AppState(persist: false, enableLiveApi: false, initialData: makeSeed());
     await state.load();
     state.setSettings(state.settings.copyWith(lang: Lang.en));
-    state.signIn('d1');
+    state.signInForTest('d1');
     await tester.pumpWidget(EHealthApp(state: state));
     await tester.pumpAndSettle();
     expect(find.text('Record'), findsNothing);
@@ -227,16 +226,14 @@ void main() {
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
 
-    final state = AppState(persist: false, enableLiveApi: false);
+    final state = AppState(persist: false, enableLiveApi: false, initialData: makeSeed());
     await state.load();
     await tester.pumpWidget(EHealthApp(state: state));
     await tester.pumpAndSettle();
 
     state.setSettings(state.settings.copyWith(lang: Lang.en));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Patient').hitTestable(), 300,
-        scrollable: find.byType(Scrollable).first);
-    await tester.tap(find.text('Patient'));
+    state.signInForTest('p1');
     await tester.pumpAndSettle();
 
     final periodReadings = inRange(state.readingsOf('p1'), lastNDays(30));

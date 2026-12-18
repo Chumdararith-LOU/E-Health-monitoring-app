@@ -1,14 +1,14 @@
-// Demo data (mirrors the "seed script" in the plan: 4 test patients, 90 days
-// of readings, one test user per role). Dates are generated relative to today
-// so the demo always looks fresh. Deterministic random numbers, so a reset
-// always gives the same data.
+// Test fixtures: a made-up clinic (patients, a caretaker, family, doctors, 90 days of readings).
+// The app itself ships with no data. Tests ask for this on purpose:
+//   AppState(persist: false, enableLiveApi: false, initialData: makeSeed())
+// Dates are relative to today, and the random numbers are deterministic.
 
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
-import 'dates.dart';
-import 'types.dart';
+import 'package:ehealth_mobile/data/dates.dart';
+import 'package:ehealth_mobile/data/types.dart';
 
 const seedVersion = 4;
 

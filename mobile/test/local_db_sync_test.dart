@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:ehealth_mobile/api/api_client.dart';
 import 'package:ehealth_mobile/data/local_db.dart';
-import 'package:ehealth_mobile/data/seed.dart';
+import 'support/fixtures.dart';
 import 'package:ehealth_mobile/data/types.dart';
 import 'package:ehealth_mobile/state/app_state.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,7 +15,7 @@ void main() {
     final db = LocalDb(factory: databaseFactoryFfi, dbPath: inMemoryDatabasePath);
     final state = AppState(persist: false, enableLiveApi: false, localDb: db);
     await state.load();
-    state.signIn('p1');
+    state.signInForTest('p1');
 
     final offlineReading = Reading(
       id: 'offline-reading-1',
@@ -46,7 +46,7 @@ void main() {
 
   test('syncNow pushes pending readings, applies pulled updates/tombstones, and wipes revoked patients', () async {
     final db = LocalDb(factory: databaseFactoryFfi, dbPath: inMemoryDatabasePath);
-    await db.seedIfEmpty(makeSeed());
+    await db.replaceAll(makeSeed());
 
     final offlineReading = Reading(
       id: 'offline-reading-2',
