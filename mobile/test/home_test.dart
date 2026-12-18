@@ -114,7 +114,7 @@ void main() {
       expect(find.text('Not recorded yet today'), findsOneWidget);
       expect(find.text('Record now'), findsOneWidget);
       expect(find.text('History'), findsWidgets);
-      expect(find.text('Data sharing'), findsOneWidget);
+      expect(find.text('Sharing'), findsOneWidget);
       expect(find.textContaining('Needs attention ('), findsNothing); // that is the doctor's list
     });
 

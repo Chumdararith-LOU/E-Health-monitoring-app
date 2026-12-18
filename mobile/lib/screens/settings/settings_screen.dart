@@ -34,7 +34,6 @@ class SettingsScreen extends StatelessWidget {
           const Icon(Mdi.accountCircle, size: 36, color: C.textMuted),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              AppText(t('signedInAs'), variant: TextVariant.caption, color: C.textMuted),
               AppText(i18n.name(user), variant: TextVariant.heading),
               AppText('${i18n.role(user.role)} · ${i18n.digits(user.phone)}', variant: TextVariant.label, color: C.textMuted),
             ]),
@@ -75,11 +74,11 @@ class SettingsScreen extends StatelessWidget {
           Gap(children: [
             const Icon(Mdi.bellRingOutline, size: 26, color: C.primary),
             Expanded(child: AppText(t('reminder'), weight: W.medium)),
+            InfoButton(title: t('reminder'), body: t('reminderInfo')),
             AppToggle(value: s.reminderOn, onChanged: (v) => set(s.copyWith(reminderOn: v)), label: t('reminder')),
           ]),
           if (s.reminderOn) ...[
             const AppDivider(),
-            AppText(t('reminderTime'), variant: TextVariant.label, color: C.textMuted),
             Semantics(
               liveRegion: true,
               child: AppText(i18n.timeOfMinutes(s.reminderMinutes), variant: TextVariant.title, align: TextAlign.center),
@@ -104,22 +103,13 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ),
             ]),
-            AppText(t('reminderHint'), variant: TextVariant.caption, color: C.textMuted),
           ],
         ]),
       ],
       AppCard(
         padding: const EdgeInsets.symmetric(horizontal: Sp.lg, vertical: Sp.xs),
         children: [
-          if (user.role == Role.patient)
-            ListRow(icon: Mdi.accountGroupOutline, title: t('careTeam'), onTap: () => push(context, const SharingScreen()))
-          else
-            ListRow(
-              icon: Mdi.accountMultipleOutline,
-              title: t('linkedPatients'),
-              subtitle: st.patients.map(i18n.name).join(', '),
-              onTap: () => push(context, const SharingScreen()),
-            ),
+          ListRow(icon: Mdi.accountGroupOutline, title: t('shrTitle'), onTap: () => push(context, const SharingScreen())),
           // signed in to the API and not a doctor yet
           if (st.token != null && user.role != Role.doctor && user.role != Role.admin)
             ListRow(
@@ -129,7 +119,10 @@ class SettingsScreen extends StatelessWidget {
             ),
         ],
       ),
-      SectionTitle(t('ranges')),
+      Gap(children: [
+        Expanded(child: SectionTitle(t('rangesShort'))),
+        InfoButton(title: t('rangesShort'), body: t('rangesHint')),
+      ]),
       AppCard(children: [
         for (final k in measureOrder)
           Gap(children: [
@@ -137,7 +130,6 @@ class SettingsScreen extends StatelessWidget {
             AppText('${i18n.n(measures[k]!.normalMin)}–${i18n.n(measures[k]!.normalMax)}', weight: W.semibold),
             SizedBox(width: 52, child: AppText(measures[k]!.unit, variant: TextVariant.caption, color: C.textMuted)),
           ]),
-        AppText(t('rangesHint'), variant: TextVariant.caption, color: C.textMuted),
       ]),
       AppText('${t('version')} ${i18n.digits('1.0.0')}', variant: TextVariant.caption, color: C.textMuted),
       AppButton(

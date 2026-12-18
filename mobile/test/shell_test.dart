@@ -39,7 +39,7 @@ void main() {
     await tester.tap(find.byKey(button));
     await tester.pumpAndSettle();
     expect(state.tab, AppTab.record);
-    expect(find.text('How do you want to record?'), findsOneWidget);
+    expect(find.text('Blood pressure'), findsOneWidget);
   });
 
   testWidgets('a doctor has the same bar and button as a patient', (tester) async {

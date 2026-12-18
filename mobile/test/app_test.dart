@@ -147,7 +147,7 @@ void main() {
 
     await tester.tap(find.text('Record now'));
     await tester.pumpAndSettle();
-    expect(find.text('How do you want to record?'), findsOneWidget);
+    expect(find.text('Blood pressure'), findsOneWidget);
   });
 
   testWidgets('photo review keeps the original caretaker patient and opens glucose first', (tester) async {
@@ -163,7 +163,7 @@ void main() {
     final other = state.patients.firstWhere((p) => p.id != original.id);
     await tester.pumpWidget(EHealthApp(state: state));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(state.i18n.t('methodPhotoGlu')));
+    await tester.tap(find.text(state.i18n.t('recSugar')));
     await tester.pumpAndSettle();
     state.selectPatient(other.id);
     await tester.pumpAndSettle();

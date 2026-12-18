@@ -39,30 +39,25 @@ class RecordScreen extends StatelessWidget {
           ),
         ),
       ]),
-      AppText(t('recordQuestion'), variant: TextVariant.title, header: true),
       AppCard(children: [
         ListRow(
           icon: Mdi.camera,
-          title: t('methodPhotoBp'),
-          subtitle: t('methodPhotoBpHint'),
+          title: t('recBp'),
           onTap: () => push(context, OcrScreen(patientId: patient.id, device: OcrDevice.bp)),
         ),
         const AppDivider(),
         ListRow(
           icon: Mdi.cameraOutline,
-          title: t('methodPhotoGlu'),
-          subtitle: t('methodPhotoGluHint'),
+          title: t('recSugar'),
           onTap: () => push(context, OcrScreen(patientId: patient.id, device: OcrDevice.glucose)),
         ),
         const AppDivider(),
         ListRow(
           icon: Mdi.keyboardOutline,
-          title: t('methodManual'),
-          subtitle: t('methodManualHint'),
+          title: t('recType'),
           onTap: () => push(context, ReadingFormScreen(patientId: patient.id)),
         ),
       ]),
-      AppBanner(icon: Mdi.lightbulbOnOutline, text: t('recordTip')),
     ]);
   }
 }
