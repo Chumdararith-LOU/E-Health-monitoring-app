@@ -19,7 +19,7 @@ import '../../state/app_state.dart';
 import '../../widgets/widgets.dart';
 import '../history/reading_detail_screen.dart';
 import '../home/person_picker.dart';
-import 'daily_table.dart';
+import 'all_chart.dart';
 import '../shell.dart';
 
 /// 7, 30, 90 days; -1 = custom.
@@ -552,7 +552,22 @@ class _ReportsScreenState extends State<ReportsScreen> {
           if (i < overviewRows.length - 1) const AppDivider(),
         ],
       ]),
-      DailyTable(readings: readings, onOpen: openReading),
+      AllChart(
+        key: ValueKey('all-$_period-${from.millisecondsSinceEpoch}'),
+        series: [
+          ChartSeries(
+              key: 'sys', label: t('m_systolic'), color: C.series1, points: pts('systolic', (r) => r.systolic)),
+          ChartSeries(
+              key: 'dia', label: t('m_diastolic'), color: C.series2, points: pts('diastolic', (r) => r.diastolic)),
+          ChartSeries(
+              key: 'pul', label: t('m_pulse'), color: const Color(0xFF0F7F80), points: pts('pulse', (r) => r.pulse)),
+          ChartSeries(
+              key: 'glu', label: t('m_glucose'), color: const Color(0xFF7A3DB5), points: glucosePoints),
+        ],
+        from: from,
+        to: to,
+        onOpen: openReading,
+      ),
       for (final (title, unit, dec, series) in charts)
         _ChartCard(
           key: ValueKey('$title-$_period-${from.millisecondsSinceEpoch}'),

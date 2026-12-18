@@ -41,7 +41,6 @@ class Mdi {
   static const chevronDown = IconData(0xf0140, fontFamily: _f);
   static const chevronLeft = IconData(0xf0141, fontFamily: _f);
   static const chevronRight = IconData(0xf0142, fontFamily: _f);
-  static const chevronUp = IconData(0xf0143, fontFamily: _f);
   static const clipboardTextOutline = IconData(0xf0a38, fontFamily: _f);
   static const clockAlertOutline = IconData(0xf05ce, fontFamily: _f);
   static const close = IconData(0xf0156, fontFamily: _f);

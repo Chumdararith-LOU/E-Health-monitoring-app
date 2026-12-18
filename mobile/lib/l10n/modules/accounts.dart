@@ -164,14 +164,11 @@ const Map<String, String> accountsKm = {
   'recSugar': 'ជាតិស្ករ',
   'recType': 'វាយលេខ',
   'reminderInfo': 'ម៉ោងត្រូវបានរក្សាទុក ប៉ុន្តែមិនទាន់ផ្ញើការជូនដំណឹងទេ។',
+  'allTitle': 'ទាំងអស់ក្នុងក្រាហ្វិកតែមួយ',
+  'allInfo': 'រង្វាស់ទាំងអស់ក្នុងក្រាហ្វិកតែមួយ ដើម្បីមើលរួមគ្នា។ ចុចលើក្រាហ្វិក ដើម្បីមើលលេខ។ ក្រាហ្វិកនីមួយៗនៅខាងក្រោម។',
   'rangesShort': 'កម្រិតធម្មតា',
 
   // reports: day by day
-  'dailyTitle': 'ថ្ងៃម្តងៗ',
-  'dailyInfo': 'មួយជួរសម្រាប់មួយថ្ងៃ។ ពណ៌បង្ហាញថាខ្ពស់ ទាប ឬធម្មតា។ បើមានលទ្ធផលច្រើនក្នុងមួយថ្ងៃ នឹងបង្ហាញលទ្ធផលថ្មីបំផុតនៃរង្វាស់នីមួយៗ។ ចុចជួរ ដើម្បីបើកលទ្ធផលនោះ។',
-  'bpShort': 'សម្ពាធ',
-  'showAll': 'បង្ហាញទាំងអស់ ({n})',
-  'showLess': 'បង្ហាញតិចជាងនេះ',
 };
 
 const Map<String, String> accountsEn = {
@@ -337,12 +334,9 @@ const Map<String, String> accountsEn = {
   'recSugar': 'Blood sugar',
   'recType': 'Type',
   'reminderInfo': 'The time is saved, but no notification is sent yet.',
+  'allTitle': 'All in one',
+  'allInfo': 'Every measure in one graph, to see them together. Tap the graph to see the numbers. Each measure has its own graph below.',
   'rangesShort': 'Normal ranges',
 
   // reports: day by day
-  'dailyTitle': 'Day by day',
-  'dailyInfo': 'One row for each day. Colours show high, low or normal. If there are several readings in a day, the newest of each measure is shown. Tap a row to open that reading.',
-  'bpShort': 'BP',
-  'showAll': 'Show all ({n})',
-  'showLess': 'Show less',
 };
