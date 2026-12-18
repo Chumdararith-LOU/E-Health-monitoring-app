@@ -19,6 +19,7 @@ import '../../state/app_state.dart';
 import '../../widgets/widgets.dart';
 import '../history/reading_detail_screen.dart';
 import '../home/person_picker.dart';
+import 'daily_table.dart';
 import '../shell.dart';
 
 /// 7, 30, 90 days; -1 = custom.
@@ -551,6 +552,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           if (i < overviewRows.length - 1) const AppDivider(),
         ],
       ]),
+      DailyTable(readings: readings, onOpen: openReading),
       for (final (title, unit, dec, series) in charts)
         _ChartCard(
           key: ValueKey('$title-$_period-${from.millisecondsSinceEpoch}'),
