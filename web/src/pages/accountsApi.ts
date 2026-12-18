@@ -2,6 +2,7 @@
 // Kept next to the pages so the shared src/lib/api.ts stays untouched.
 
 import type {
+  AdminDoctorApplicationDto,
   AdminUserDto,
   AdminUserLinksDto,
   AuthResponse,
@@ -13,7 +14,7 @@ import type {
 import type { User } from '../data/types';
 import type { I18n } from '../i18n';
 import type { StringKey } from '../i18n/en';
-import { ApiClientError, apiRequest } from '../lib/api';
+import { API_BASE, ApiClientError, apiRequest } from '../lib/api';
 
 export const apiLogin = (input: LoginInput) =>
   apiRequest<AuthResponse>('/auth/login', { method: 'POST', body: input });
@@ -46,6 +47,54 @@ export const apiCutLink = (userId: string, linkId: string, token: string) =>
     { method: 'DELETE', token },
   );
 
+export const apiRevokeDoctor = (userId: string, token: string) =>
+  apiRequest<AdminUserDto>(`/admin/users/${encodeURIComponent(userId)}`, {
+    method: 'PATCH',
+    body: { role: 'user' },
+    token,
+  });
+
+export type ApplicationStatus = 'pending' | 'approved' | 'rejected';
+
+export const apiDoctorApplications = (status: ApplicationStatus, token: string) =>
+  apiRequest<{ applications: AdminDoctorApplicationDto[] }>(
+    `/admin/doctor-applications?status=${status}`,
+    { token },
+  );
+
+export const apiApproveApplication = (id: string, token: string) =>
+  apiRequest<void>(`/admin/doctor-applications/${encodeURIComponent(id)}/approve`, {
+    method: 'POST',
+    token,
+  });
+
+export const apiRejectApplication = (id: string, reason: string, token: string) =>
+  apiRequest<void>(`/admin/doctor-applications/${encodeURIComponent(id)}/reject`, {
+    method: 'POST',
+    body: { reason },
+    token,
+  });
+
+// The licence is a file, not JSON, so it is fetched here with the admin's login.
+export async function apiApplicationDocument(id: string, token: string): Promise<Blob> {
+  const res = await fetch(`${API_BASE}/admin/doctor-applications/${encodeURIComponent(id)}/document`, {
+    headers: { Authorization: `Bearer ${token}` },
+  }).catch(() => {
+    throw new ApiClientError(0, 'network_error', 'errors.network');
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as {
+      error?: { code?: string; messageKey?: string };
+    } | null;
+    throw new ApiClientError(
+      res.status,
+      body?.error?.code ?? 'http_error',
+      body?.error?.messageKey ?? 'errors.internal_error',
+    );
+  }
+  return res.blob();
+}
+
 export function userFromDto(dto: UserDto): User {
   return {
     id: dto.id,
@@ -65,6 +114,7 @@ const ACCOUNT_ERRORS: Record<string, StringKey> = {
   code_cooldown: 'acctErrCooldown',
   mail_failed: 'acctErrMailFailed',
   account_suspended: 'admErrSuspended',
+  already_reviewed: 'docErrDecided',
 };
 
 export function accountErrorText(i18n: I18n, err: unknown): string {
