@@ -81,3 +81,7 @@ New error keys for the apps: `errors.own_code`, `errors.already_linked` (and `er
 - The file goes to the document store (`documents.ts`): `STORAGE_DRIVER=local` is a private folder, `s3` is a private bucket (`S3_BUCKET`, `AWS_REGION`, optional `S3_ENDPOINT` for MinIO). The database only keeps the key.
 - `requireAuth` takes the role from the database on every request, so approving or revoking applies at once.
 - New error keys: `errors.unsupported_document`, `errors.application_pending`, `errors.already_doctor`, `errors.already_reviewed`.
+
+## Overview
+
+`GET /overview` is "who can I see": me and everyone who shares with me, each with their newest reading, 7-day averages and flags (`needsAttention`, `recordedToday`, `missedDays7`, `outOfRange7`). The phone's Home and a doctor's patient list both use it. Code: `overview.ts`. The attention rule: the newest reading is out of the normal range, or 3 or more readings in 7 days are, or 2 or more days in 7 were missed.

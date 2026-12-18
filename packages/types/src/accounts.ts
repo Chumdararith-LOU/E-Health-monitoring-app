@@ -146,3 +146,32 @@ export interface AdminDoctorApplicationDto extends DoctorApplicationDto {
 export interface RejectApplicationInput {
   reason: string;
 }
+
+// ---- overview: me and the people who share their data with me ----
+
+export interface OverviewPersonDto {
+  person: {
+    id: string;
+    nameEn: string;
+    nameKm: string;
+    age: number | null;
+    conditionsEn: string | null;
+    conditionsKm: string | null;
+  };
+  isMe: boolean;
+  /** self, or what the person allows me: read to view, write to also add readings */
+  permission: 'self' | 'read' | 'write';
+  latest: { measuredAt: string; values: Record<string, number> } | null;
+  recordedToday: boolean;
+  /** 7-day average per field; empty when there are no readings that week */
+  avg7: Record<string, number>;
+  outOfRange7: number;
+  /** days without a reading in the last 7, from their first reading, not counting today */
+  missedDays7: number;
+  needsAttention: boolean;
+}
+
+export interface OverviewDto {
+  /** attention first, then the newest data, people with no data last */
+  people: OverviewPersonDto[];
+}

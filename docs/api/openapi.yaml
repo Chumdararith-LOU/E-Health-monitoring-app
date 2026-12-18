@@ -73,8 +73,8 @@ paths:
     $ref: './accounts.yaml#/sharingApprove'
   /sharing/links/{linkId}:
     $ref: './accounts.yaml#/sharingLinkById'
-  /doctor/patients:
-    $ref: './accounts.yaml#/doctorPatients'
+  /overview:
+    $ref: './accounts.yaml#/overview'
   /patients/{patientId}/notes:
     $ref: './accounts.yaml#/patientNotes'
 
