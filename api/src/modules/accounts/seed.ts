@@ -287,6 +287,14 @@ export async function seedAccounts(db: Db): Promise<void> {
       initiatedByPatient: true,
     },
     {
+      id: 'link-f1-p2',
+      patientId: 'p2',
+      userId: 'f1',
+      permission: 'read',
+      status: 'active',
+      initiatedByPatient: true,
+    },
+    {
       id: 'link-f1-p1',
       patientId: 'p1',
       userId: 'f1',

@@ -95,7 +95,8 @@ interface SeedProfile {
   weight?: number;
   skipToday?: boolean;
   skipLastDays?: number;
-  trend?: number;
+  trend?: number; // blood pressure drift over 90 days (negative: improving)
+  glucoseTrend?: number;
 }
 
 const PROFILES: SeedProfile[] = [
@@ -146,6 +147,22 @@ const PROFILES: SeedProfile[] = [
     glucose: 110,
     trend: 8,
   },
+  // Added so every demo patient has data, each with a story for the doctor's list:
+  { patientId: 'p5', enteredBy: 'p5', sys: 118, dia: 76, pulse: 70, glucose: 100 }, // steady and well
+  {
+    patientId: 'p6',
+    enteredBy: 'p6',
+    sys: 122,
+    dia: 78,
+    pulse: 76,
+    glucose: 150,
+    glucoseTrend: 40,
+  }, // glucose creeping up
+  { patientId: 'p7', enteredBy: 'p7', sys: 124, dia: 80, pulse: 78, glucose: 118, skipLastDays: 4 }, // stopped recording
+  { patientId: 'p8', enteredBy: 'p8', sys: 138, dia: 86, pulse: 72, glucose: 104, trend: -12 }, // improving
+  // People who record their own readings too, so Home has an "own" card to show
+  { patientId: 'f1', enteredBy: 'f1', sys: 116, dia: 74, pulse: 72, glucose: 92 },
+  { patientId: 'd1', enteredBy: 'd1', sys: 114, dia: 74, pulse: 68, glucose: 96 },
 ];
 
 export async function ensureBuiltInFields(db: Db): Promise<void> {
@@ -160,16 +177,25 @@ export async function seedReadings(db: Db, now = new Date()): Promise<void> {
   const readingRows: (typeof readings.$inferInsert)[] = [];
   const valueRows: (typeof readingValues.$inferInsert)[] = [];
 
-  // Midnight UTC baseline aligned to morning Phnom Penh time (~06:30 UTC+7 = 23:30 UTC previous day,
-  // using 00:00 UTC = 07:00 Asia/Phnom_Penh so every day falls cleanly on the expected local date).
-  const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  // Readings are dated 07:00-07:44 Phnom Penh time (00:00-00:44 UTC) on each Phnom Penh day, so
+  // "today" is the Cambodian date even when it is still the day before in UTC.
+  const phnomPenh = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+  const todayUtc = Date.UTC(
+    phnomPenh.getUTCFullYear(),
+    phnomPenh.getUTCMonth(),
+    phnomPenh.getUTCDate(),
+  );
   const DAY_MS = 24 * 60 * 60 * 1000;
 
   for (const p of PROFILES) {
     for (let ago = 89; ago >= 0; ago--) {
       if (p.skipToday && ago === 0) continue;
       if (p.skipLastDays && ago < p.skipLastDays) continue;
-      if (ago > 0 && rand() < 0.08) continue;
+      // a few random gaps in the older history; the last week follows each patient's story
+      if (ago > 0) {
+        const gap = rand();
+        if (ago >= 7 && gap < 0.08) continue;
+      }
 
       const progress = (89 - ago) / 30;
       const drift = (p.trend ?? 0) * (progress - 1.5);
@@ -178,10 +204,21 @@ export async function seedReadings(db: Db, now = new Date()): Promise<void> {
       const sys = Math.max(85, Math.min(220, Math.round(p.sys + drift + jitter(8))));
       const dia = Math.max(50, Math.min(sys - 15, Math.round(p.dia + drift * 0.4 + jitter(5))));
       const pulse = Math.max(48, Math.min(130, Math.round(p.pulse + jitter(7))));
-      const glu = Math.max(55, Math.min(350, Math.round(p.glucose + jitter(16))));
+      const glu = Math.max(
+        55,
+        Math.min(
+          350,
+          Math.round(p.glucose + (p.glucoseTrend ?? 0) * (progress - 1.5) + jitter(16)),
+        ),
+      );
 
       const minutesOffset = Math.floor(rand() * 45); // 07:00 – 07:44 Phnom Penh
-      const measuredAt = new Date(todayUtc - ago * DAY_MS + minutesOffset * 60 * 1000).toISOString();
+      const measuredAt = new Date(
+        todayUtc - ago * DAY_MS + minutesOffset * 60 * 1000,
+      ).toISOString();
+      // before 07:00 in Cambodia the patient has not recorded yet today
+      if (ago === 0 && Date.parse(measuredAt) > now.getTime()) continue;
+
       const id = `seed-r-${p.patientId}-d${ago}`;
 
       readingRows.push({

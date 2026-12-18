@@ -86,7 +86,7 @@ describe('module hooks', () => {
     expect(first.custom_fields).toBe(5);
     expect(first.readings).toBeGreaterThan(300);
     expect(first.reading_values).toBeGreaterThan(1200);
-    expect(first.reminders).toBe(5);
+    expect(first.reminders).toBe(11);
 
     // Running startups and seeds a second time must not duplicate rows or throw.
     await runStartups(db);
