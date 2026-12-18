@@ -166,6 +166,9 @@ const Map<String, String> accountsKm = {
   'reminderInfo': 'ម៉ោងត្រូវបានរក្សាទុក ប៉ុន្តែមិនទាន់ផ្ញើការជូនដំណឹងទេ។',
   'allTitle': 'ទាំងអស់ក្នុងក្រាហ្វិកតែមួយ',
   'allInfo': 'រង្វាស់ទាំងអស់ក្នុងក្រាហ្វិកតែមួយ ដើម្បីមើលរួមគ្នា។ ចុចលើក្រាហ្វិក ដើម្បីមើលលេខ។ ក្រាហ្វិកនីមួយៗនៅខាងក្រោម។',
+  'synced': 'បានធ្វើសមកាលកម្ម',
+  'notSynced': 'មិនទាន់ធ្វើសមកាលកម្ម',
+  'syncInfo': 'ធីក៖ ទិន្នន័យនៅលើទូរសព្ទ និងម៉ាស៊ីនមេដូចគ្នា។ ឆ្លង៖ មានទិន្នន័យមិនទាន់បានផ្ញើ ឬមិនអាចទាក់ទងម៉ាស៊ីនមេ។ វានឹងផ្ញើដោយខ្លួនឯង នៅពេលមានអ៊ីនធឺណិត។',
   'rangesShort': 'កម្រិតធម្មតា',
 
   // reports: day by day
@@ -336,6 +339,9 @@ const Map<String, String> accountsEn = {
   'reminderInfo': 'The time is saved, but no notification is sent yet.',
   'allTitle': 'All in one',
   'allInfo': 'Every measure in one graph, to see them together. Tap the graph to see the numbers. Each measure has its own graph below.',
+  'synced': 'Synced',
+  'notSynced': 'Not synced',
+  'syncInfo': 'Tick: the data on this phone and on the server is the same. Cross: some data has not been sent yet, or the server cannot be reached. It is sent by itself when you are online again.',
   'rangesShort': 'Normal ranges',
 
   // reports: day by day

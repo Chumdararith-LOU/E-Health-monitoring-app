@@ -24,7 +24,6 @@ import '../shell.dart';
 
 /// 7, 30, 90 days; -1 = custom.
 const _custom = -1;
-const _hideDevBanner = bool.fromEnvironment('HIDE_DEV');
 
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key});
@@ -449,19 +448,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
             label: t('retry'),
             onPressed: () => setState(() => _syncLiveReport(st, force: true)),
           ),
-      ] else if (!_hideDevBanner && _apiLoading)
-        AppBanner(text: t('liveApiLoading'))
-      else if (!_hideDevBanner && liveSummary != null)
-        AppBanner(
-          text: t('liveApiConnected', {
-                'fields': liveSummary.fields.length,
-                'missed': liveSummary.missedDays,
-                'outOfRange': liveSummary.outOfRangeCount,
-              }) +
-              (liveSummary.fields.isEmpty && !hasLiveSeriesData(liveSeries)
-                  ? ' ${t('liveApiDemoFallback')}'
-                  : ''),
-        ),
+      ] else if (st.token != null && !_apiLoading && liveSummary != null)
+        SyncStatus(synced: st.pendingSyncCount == 0),
       AppCard(children: [
         Row(children: [
           const Icon(Mdi.chartLine, size: 20, color: C.primary),
@@ -686,6 +674,24 @@ class _ChartCardState extends State<_ChartCard> {
           label: _asTable ? t('chartView') : t('tableView'),
           onPressed: () => setState(() => _asTable = !_asTable),
         ),
+    ]);
+  }
+}
+
+/// A tick when the phone and the server hold the same data, a cross when not.
+class SyncStatus extends StatelessWidget {
+  const SyncStatus({super.key, required this.synced});
+
+  final bool synced;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppScope.of(context).i18n.t;
+    final color = synced ? C.ok : C.danger;
+    return Gap(children: [
+      Icon(synced ? Mdi.checkCircle : Mdi.closeCircle, size: 20, color: color),
+      Expanded(child: AppText(t(synced ? 'synced' : 'notSynced'), variant: TextVariant.label, color: color)),
+      InfoButton(title: t(synced ? 'synced' : 'notSynced'), body: t('syncInfo')),
     ]);
   }
 }
