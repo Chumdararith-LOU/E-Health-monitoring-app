@@ -44,7 +44,7 @@ Keep this file at the root of the repository (or in `docs/`) and update it every
 - [x] Sprint planning and backlog · 2026-12-10 · LOU CHUMDARARITH
 - [ ] Sign-in and roles (US-01, US-02) · 2026-12-11 to 2026-12-23 · PHOLL CHANPHAYUK
 - [ ] Record, edit and list readings (US-04 to US-06) · 2026-12-11 to 2026-12-23 · SARITH SEYLA
-- [ ] OCR spike and glucose meter OCR (US-08) · 2026-12-11 to 2026-12-23 · SOPHEAP SOTHIPHAK
+- [x] OCR spike and glucose meter OCR (US-08) · 2026-12-11 to 2026-12-23 · SOPHEAP SOTHIPHAK
 - [x] Khmer / English set-up (US-15) · 2026-12-11 to 2026-12-23 · LOU CHUMDARARITH
 - [ ] **Milestone: Sprint 1 review** · 2026-12-23
 
@@ -98,3 +98,4 @@ Keep this file at the root of the repository (or in `docs/`) and update it every
 | 2026-11-23 | Generic sprint tasks renamed to the real features (US-01 to US-17); added Khmer / English set-up, OCR spike, Reports and Reminders and family view; demo deployment moved from Jan 26 to Feb 1 into Sprint 3, done by Jan 22 | Teacher's requirements and user stories: every member works in every sprint and the demo is ready before the Jan 25 deadline |
 | 2026-11-25 | Aligned Sprint 1–3 story owners with the one-module-per-developer split (Accounts: Phayuk, Readings: Seyla, OCR: Phak, Reports & platform: Rith); ticked completed Start/Design items (Requirements & user stories; Skeleton, dev login, mock server and CI) | Match the agreed module ownership in Requirements & User Stories (T3) and reflect completed pre-kickoff platform work |
 | 2026-12-10 | Test plan done: Part B (OCR benchmark) merged Dec 4, Part A (acceptance tests, #58) finished Dec 10, 3 days after the planned end | Part A was written from `docs/requirements.md`, which reached main on Dec 4; no effect on Sprint 1, since acceptance tests run from Jan 26 |
+| 2026-12-17 | Completed OCR spike benchmark (`docs/ocr-spike-report.md`) and chose on-device ML Kit + US-09 fallback | Full-frame Tesseract scored 0–8% vs ML Kit 40% prefill; per test plan B6, next step is screen-crop guide frame + team device photos |

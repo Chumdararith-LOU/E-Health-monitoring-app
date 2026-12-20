@@ -152,6 +152,16 @@ class _OcrScreenState extends State<OcrScreen> {
         }
       }
     }
+  }
+
+  /// US-08: read a real glucose meter photo.
+  Future<void> _readGlucose(String path) async {
+    final result = await _readWithCrop<GlucoseResult>(
+      path,
+      parseGlucose,
+      (r) => r.fallback || r.mgdl == null,
+      'glucose',
+    );
     if (!mounted) return;
     final mgdl = result?.mgdl;
     if (result == null || result.fallback || mgdl == null) {

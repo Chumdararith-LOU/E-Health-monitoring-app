@@ -103,6 +103,14 @@ void main() {
       expect(r.value, 118);
       expect(r.flagged, isEmpty);
     });
+
+    test('truncated or noisy mg/dL unit is still recognised without flagging', () {
+      for (final noisy in ['mg/d1', 'mgldL', 'mg/d']) {
+        final r = parseGlucose([tk('118', 100, 100, h: 80), tk(noisy, 200, 300, h: 14)]);
+        expect(r.unit, GlucoseUnit.mgdl);
+        expect(r.flagged, isEmpty);
+      }
+    });
   });
 
   group('hand-over to the reading form (Prefill)', () {

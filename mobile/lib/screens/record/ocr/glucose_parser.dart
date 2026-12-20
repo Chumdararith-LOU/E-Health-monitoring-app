@@ -61,7 +61,7 @@ const _lookalike = {
   'S': '5', 's': '5', 'B': '8', 'Z': '2',
 };
 final _mmol = RegExp(r'mm[o0]l');
-final _mgdl = RegExp(r'm\s*g\s*[/l]?\s*d\s*[l1i]');
+final _mgdl = RegExp(r'm\s*g\s*[/l]?\s*d\s*[l1i]?');
 
 class _Num {
   const _Num(this.token, this.value, this.corrected);

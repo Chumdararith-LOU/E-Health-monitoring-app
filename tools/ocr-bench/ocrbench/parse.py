@@ -58,7 +58,7 @@ _LABELS = {
     "pulse": re.compile(r"^(pul\w*|pr)$", re.I),
 }
 _MMOL = re.compile(r"mm[o0]l")
-_MGDL = re.compile(r"m\s*g\s*[/l]?\s*d\s*[l1i]")
+_MGDL = re.compile(r"m\s*g\s*[/l]?\s*d\s*[l1i]?")
 
 
 def _number(text: str, strip_trailing: bool = False):
