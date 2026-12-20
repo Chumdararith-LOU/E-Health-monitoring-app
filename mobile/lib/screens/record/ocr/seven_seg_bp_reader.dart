@@ -35,33 +35,16 @@ class SevenSegBpReader {
       final boxes = _connectedDigitBoxes(dil, w, h);
       if (boxes.isEmpty) return const [];
 
-      final rows = _groupRows(boxes);
+      final rows = groupDigitRows(boxes);
       final tokens = <OcrToken>[];
       for (final rawRow in rows) {
-        // Keep only the tall digit-sized boxes in this row (drops small labels/icons).
-        final maxH = rawRow.map((b) => b.h).reduce(math.max);
-        var row = rawRow.where((b) => b.h >= 0.65 * maxH).toList();
-        // Drop any far-left BP indicator bar separated by a wide gap from the digits.
-        while (row.length >= 2 && (row[1].x - (row[0].x + row[0].w)) > 0.85 * maxH) {
-          row.removeAt(0);
-        }
+        final row = cleanRowBoxes(rawRow);
         if (row.length < 2) continue;
-        // On BP monitors, digits sit on the right; drop any remaining outlier when > 3 boxes.
-        while (row.length > 3) {
-          final leftGap = row[1].x - (row[0].x + row[0].w);
-          final rightGap = row[row.length - 1].x - (row[row.length - 2].x + row[row.length - 2].w);
-          if (leftGap >= rightGap) {
-            row.removeAt(0);
-          } else {
-            row.removeLast();
-          }
-        }
         final buf = StringBuffer();
         var confSum = 0.0;
         var valid = true;
         for (final b in row) {
-          // On 7-segment LCDs, only digit "1" is narrower than 0.34 * height.
-          if (b.w / b.h < 0.34) {
+          if (isNarrowOne(b)) {
             buf.write('1');
             confSum += 85.0;
             continue;
@@ -173,9 +156,9 @@ class SevenSegBpReader {
     return out;
   }
 
-  List<_DigitBox> _connectedDigitBoxes(Uint8List mask, int w, int h) {
+  List<DigitBox> _connectedDigitBoxes(Uint8List mask, int w, int h) {
     final vis = Uint8List(w * h);
-    final boxes = <_DigitBox>[];
+    final boxes = <DigitBox>[];
     final q = Queue<int>();
     for (var y = 0; y < h; y++) {
       for (var x = 0; x < w; x++) {
@@ -226,12 +209,12 @@ class SevenSegBpReader {
         final aspect = bw / bh;
         if (bh >= h * 0.10 && bh <= h * 0.45 && minX > 1 && maxX < w - 2) {
           if (aspect >= 0.12 && aspect <= 0.95) {
-            boxes.add(_DigitBox(minX, minY, bw, bh));
+            boxes.add(DigitBox(minX, minY, bw, bh));
           } else if (aspect > 0.95 && aspect <= 1.85) {
             // Two touching digits (e.g. "85" or "97"): split horizontally into two boxes.
             final half = bw ~/ 2;
-            boxes.add(_DigitBox(minX, minY, half, bh));
-            boxes.add(_DigitBox(minX + half, minY, bw - half, bh));
+            boxes.add(DigitBox(minX, minY, half, bh));
+            boxes.add(DigitBox(minX + half, minY, bw - half, bh));
           }
         }
       }
@@ -239,31 +222,9 @@ class SevenSegBpReader {
     return boxes;
   }
 
-  List<List<_DigitBox>> _groupRows(List<_DigitBox> boxes) {
-    final sorted = [...boxes]..sort((a, b) => a.cy.compareTo(b.cy));
-    final rows = <List<_DigitBox>>[];
-    for (final b in sorted) {
-      var placed = false;
-      for (final row in rows) {
-        final rcy = row.map((x) => x.cy).reduce((a, c) => a + c) / row.length;
-        final rh = row.map((x) => x.h).reduce(math.max);
-        if ((b.cy - rcy).abs() < 0.5 * math.max(rh, b.h)) {
-          row.add(b);
-          placed = true;
-          break;
-        }
-      }
-      if (!placed) rows.add([b]);
-    }
-    for (final r in rows) {
-      r.sort((a, b) => a.x.compareTo(b.x));
-    }
-    return rows;
-  }
-
   /// Extracts a 24x24 inverted (white-on-black) patch matching seven_seg_digit.tflite.
   /// Pads narrow digits like "1" with black (0.0) instead of sampling neighbor digits.
-  List<List<double>> _extractPatch24(Float32List gray, int w, int h, _DigitBox b) {
+  List<List<double>> _extractPatch24(Float32List gray, int w, int h, DigitBox b) {
     final bh = (b.h + 2).toDouble();
     final bw = math.max((b.w + 2).toDouble(), bh * 0.55);
     final x0 = b.x + b.w / 2.0 - bw / 2.0;
@@ -294,8 +255,54 @@ class SevenSegBpReader {
   void close() => _classifier.close();
 }
 
-class _DigitBox {
-  const _DigitBox(this.x, this.y, this.w, this.h);
+class DigitBox {
+  const DigitBox(this.x, this.y, this.w, this.h);
   final int x, y, w, h;
   double get cy => y + h / 2.0;
+}
+
+/// On 7-segment LCDs, only digit "1" is narrower than 0.34 * height.
+bool isNarrowOne(DigitBox b) => b.h > 0 && (b.w / b.h) < 0.34;
+
+/// Groups digit boxes into horizontal rows sorted top-to-bottom, digits left-to-right.
+List<List<DigitBox>> groupDigitRows(List<DigitBox> boxes) {
+  final sorted = [...boxes]..sort((a, b) => a.cy.compareTo(b.cy));
+  final rows = <List<DigitBox>>[];
+  for (final b in sorted) {
+    var placed = false;
+    for (final row in rows) {
+      final rcy = row.map((x) => x.cy).reduce((a, c) => a + c) / row.length;
+      final rh = row.map((x) => x.h).reduce(math.max);
+      if ((b.cy - rcy).abs() < 0.5 * math.max(rh, b.h)) {
+        row.add(b);
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) rows.add([b]);
+  }
+  for (final r in rows) {
+    r.sort((a, b) => a.x.compareTo(b.x));
+  }
+  return rows;
+}
+
+/// Filters a digit row: drops small labels/icons, trims far-left indicator bars, and caps at 3 digits.
+List<DigitBox> cleanRowBoxes(List<DigitBox> rawRow) {
+  if (rawRow.isEmpty) return const [];
+  final maxH = rawRow.map((b) => b.h).reduce(math.max);
+  final row = rawRow.where((b) => b.h >= 0.65 * maxH).toList();
+  while (row.length >= 2 && (row[1].x - (row[0].x + row[0].w)) > 0.85 * maxH) {
+    row.removeAt(0);
+  }
+  while (row.length > 3) {
+    final leftGap = row[1].x - (row[0].x + row[0].w);
+    final rightGap = row[row.length - 1].x - (row[row.length - 2].x + row[row.length - 2].w);
+    if (leftGap >= rightGap) {
+      row.removeAt(0);
+    } else {
+      row.removeLast();
+    }
+  }
+  return row;
 }

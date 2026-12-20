@@ -133,15 +133,25 @@ class _OcrScreenState extends State<OcrScreen> {
     }
   }
 
-  /// US-08: read a real glucose meter photo.
+  /// US-08: read a real glucose meter photo (ML Kit first, then offline 7-segment TFLite fallback).
   Future<void> _readGlucose(String path) async {
-    final result = await _readWithCrop<GlucoseResult>(
+    var result = await _readWithCrop<GlucoseResult>(
       path,
       parseGlucose,
       (r) => r.fallback || r.mgdl == null,
       'glucose',
       useYolo: true,
     );
+    if (result == null || result.fallback || result.mgdl == null) {
+      final segTokens = await _bp7seg.read(path);
+      if (segTokens.isNotEmpty) {
+        final segResult = parseGlucose(segTokens);
+        if (kDebugMode) debugPrint('OCR glucose (7seg) $segResult from $segTokens');
+        if (!segResult.fallback && segResult.mgdl != null) {
+          result = segResult;
+        }
+      }
+    }
     if (!mounted) return;
     final mgdl = result?.mgdl;
     if (result == null || result.fallback || mgdl == null) {
