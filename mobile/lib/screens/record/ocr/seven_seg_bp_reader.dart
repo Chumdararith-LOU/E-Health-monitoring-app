@@ -18,7 +18,7 @@ class SevenSegBpReader {
 
   final SevenSegClassifier _classifier;
 
-  Future<List<OcrToken>> read(String imagePath) async {
+  Future<List<OcrToken>> read(String imagePath, {bool singleValue = false}) async {
     final bytes = await File(imagePath).readAsBytes();
     final codec = await ui.instantiateImageCodec(bytes);
     final frame = await codec.getNextFrame();
@@ -32,13 +32,13 @@ class SevenSegBpReader {
 
       final mask = _adaptiveThreshold(gray, w, h);
       final dil = _dilate(mask, w, h, rx: 0, ry: 2);
-      final boxes = _connectedDigitBoxes(dil, w, h);
+      final boxes = _connectedDigitBoxes(dil, w, h, singleValue: singleValue);
       if (boxes.isEmpty) return const [];
 
       final rows = groupDigitRows(boxes);
       final tokens = <OcrToken>[];
       for (final rawRow in rows) {
-        final row = cleanRowBoxes(rawRow);
+        final row = cleanRowBoxes(rawRow, imageWidth: w);
         if (row.length < 2) continue;
         final buf = StringBuffer();
         var confSum = 0.0;
@@ -59,13 +59,21 @@ class SevenSegBpReader {
           confSum += pred.confidence * 100.0;
         }
         if (!valid) continue;
+        final text = buf.toString();
+        // Real 7-segment BP/glucose readings never start with '0' (filters buttons like "02" or upside-down "011").
+        if (text.startsWith('0')) continue;
         final minX = row.map((b) => b.x).reduce(math.min).toDouble();
         final minY = row.map((b) => b.y).reduce(math.min).toDouble();
         final maxX = row.map((b) => b.x + b.w).reduce(math.max).toDouble();
         final maxY = row.map((b) => b.y + b.h).reduce(math.max).toDouble();
-        tokens.add(OcrToken(buf.toString(), minX, minY, maxX - minX, maxY - minY, confSum / row.length));
+        tokens.add(OcrToken(text, minX, minY, maxX - minX, maxY - minY, confSum / row.length));
       }
-      if (kDebugMode) debugPrint('SevenSegBpReader boxes=${boxes.length} rows=${rows.map((r) => r.length).toList()} tokens=$tokens');
+      if (kDebugMode) {
+        debugPrint(
+          'SevenSegBpReader(single=$singleValue) ${w}x$h boxes=${boxes.length} '
+          'rows=${rows.map((r) => r.length).toList()} tokens=$tokens',
+        );
+      }
       return tokens;
     } catch (e) {
       if (kDebugMode) debugPrint('SevenSegBpReader failed: $e');
@@ -156,10 +164,12 @@ class SevenSegBpReader {
     return out;
   }
 
-  List<DigitBox> _connectedDigitBoxes(Uint8List mask, int w, int h) {
+  List<DigitBox> _connectedDigitBoxes(Uint8List mask, int w, int h, {bool singleValue = false}) {
     final vis = Uint8List(w * h);
     final boxes = <DigitBox>[];
     final q = Queue<int>();
+    final minH = h * (singleValue ? 0.14 : 0.10);
+    final maxH = h * (singleValue ? 0.90 : 0.48);
     for (var y = 0; y < h; y++) {
       for (var x = 0; x < w; x++) {
         final idx = y * w + x;
@@ -207,7 +217,8 @@ class SevenSegBpReader {
         final bw = maxX - minX + 1;
         final bh = maxY - minY + 1;
         final aspect = bw / bh;
-        if (bh >= h * 0.10 && bh <= h * 0.45 && minX > 1 && maxX < w - 2) {
+        final notBorder = singleValue ? (bw < w * 0.65 && bh < h * 0.95) : (minX > 1 && maxX < w - 2);
+        if (bh >= minH && bh <= maxH && notBorder) {
           if (aspect >= 0.12 && aspect <= 0.95) {
             boxes.add(DigitBox(minX, minY, bw, bh));
           } else if (aspect > 0.95 && aspect <= 1.85) {
@@ -223,23 +234,24 @@ class SevenSegBpReader {
   }
 
   /// Extracts a 24x24 inverted (white-on-black) patch matching seven_seg_digit.tflite.
-  /// Pads narrow digits like "1" with black (0.0) instead of sampling neighbor digits.
+  /// Suppresses LCD background grain below the patch's 45th-percentile so off segments stay pure 0.0.
   List<List<double>> _extractPatch24(Float32List gray, int w, int h, DigitBox b) {
     final bh = (b.h + 2).toDouble();
     final bw = math.max((b.w + 2).toDouble(), bh * 0.55);
     final x0 = b.x + b.w / 2.0 - bw / 2.0;
     final y0 = (b.y - 1).toDouble();
     const sz = SevenSegClassifier.inputSize;
-    var minV = 255.0;
-    var maxV = 0.0;
+    final vals = <double>[];
     for (var y = math.max(0, b.y); y < math.min(h, b.y + b.h); y++) {
       for (var x = math.max(0, b.x); x < math.min(w, b.x + b.w); x++) {
-        final v = gray[y * w + x];
-        if (v < minV) minV = v;
-        if (v > maxV) maxV = v;
+        vals.add(gray[y * w + x]);
       }
     }
-    final span = math.max(1.0, maxV - minV);
+    vals.sort();
+    final minV = vals.isEmpty ? 0.0 : vals[(vals.length * 0.05).floor()];
+    // Median/55th-percentile represents bright LCD background; anything brighter becomes 0.0 (off).
+    final bgV = vals.isEmpty ? 255.0 : vals[(vals.length * 0.55).floor()];
+    final span = math.max(12.0, bgV - minV);
     return List.generate(sz, (py) {
       final sy = (y0 + (py + 0.5) * bh / sz).round();
       return List.generate(sz, (px) {
@@ -247,7 +259,8 @@ class SevenSegBpReader {
         if (sx < b.x || sx >= b.x + b.w || sy < b.y || sy >= b.y + b.h || sx < 0 || sx >= w || sy < 0 || sy >= h) {
           return 0.0; // clean black padding, never bleed from adjacent digits
         }
-        return (1.0 - (gray[sy * w + sx] - minV) / span).clamp(0.0, 1.0);
+        final norm = (bgV - gray[sy * w + sx]) / span;
+        return norm <= 0.15 ? 0.0 : norm.clamp(0.0, 1.0);
       });
     });
   }
@@ -287,20 +300,43 @@ List<List<DigitBox>> groupDigitRows(List<DigitBox> boxes) {
   return rows;
 }
 
-/// Filters a digit row: drops small labels/icons, trims far-left indicator bars, and caps at 3 digits.
-List<DigitBox> cleanRowBoxes(List<DigitBox> rawRow) {
+/// Filters a digit row: drops small labels/icons, trims far-left indicator bars, and picks the
+/// tightest centered 2-3 digit cluster when bezels or background blobs add extra boxes.
+List<DigitBox> cleanRowBoxes(List<DigitBox> rawRow, {int? imageWidth}) {
   if (rawRow.isEmpty) return const [];
   final maxH = rawRow.map((b) => b.h).reduce(math.max);
-  final row = rawRow.where((b) => b.h >= 0.65 * maxH).toList();
+  var row = rawRow.where((b) => b.h >= 0.65 * maxH).toList();
   while (row.length >= 2 && (row[1].x - (row[0].x + row[0].w)) > 0.85 * maxH) {
     row.removeAt(0);
   }
-  while (row.length > 3) {
-    final leftGap = row[1].x - (row[0].x + row[0].w);
-    final rightGap = row[row.length - 1].x - (row[row.length - 2].x + row[row.length - 2].w);
-    if (leftGap >= rightGap) {
+  if (row.length > 3) {
+    var bestStart = 0;
+    var bestCost = double.infinity;
+    final imgCenter = imageWidth != null ? imageWidth / 2.0 : null;
+    for (var i = 0; i <= row.length - 3; i++) {
+      final w3 = row.sublist(i, i + 3);
+      final g1 = math.max(0, w3[1].x - (w3[0].x + w3[0].w)).toDouble();
+      final g2 = math.max(0, w3[2].x - (w3[1].x + w3[1].w)).toDouble();
+      final hMin = w3.map((b) => b.h).reduce(math.min);
+      final hMax = w3.map((b) => b.h).reduce(math.max);
+      final heightSpread = (hMax - hMin) / maxH;
+      final gapCost = math.max(g1, g2) / maxH + 0.5 * (g1 + g2) / maxH;
+      var centerCost = 0.0;
+      if (imgCenter != null && imageWidth! > 0) {
+        final cx = (w3.first.x + w3.last.x + w3.last.w) / 2.0;
+        centerCost = ((cx - imgCenter).abs() / imageWidth) * 1.5;
+      }
+      final cost = gapCost + heightSpread + centerCost;
+      if (cost < bestCost) {
+        bestCost = cost;
+        bestStart = i;
+      }
+    }
+    row = row.sublist(bestStart, bestStart + 3);
+    while (row.length >= 2 && (row[1].x - (row[0].x + row[0].w)) > 0.85 * maxH) {
       row.removeAt(0);
-    } else {
+    }
+    while (row.length >= 2 && (row[row.length - 1].x - (row[row.length - 2].x + row[row.length - 2].w)) > 0.85 * maxH) {
       row.removeLast();
     }
   }

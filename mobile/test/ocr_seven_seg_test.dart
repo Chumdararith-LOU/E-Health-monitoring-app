@@ -56,6 +56,20 @@ void main() {
       expect(cleaned.map((b) => b.x).toList(), [70, 88, 118]);
     });
 
+    test('picks centered 3-digit cluster from noisy 6-box meter crop (110)', () {
+      const raw = [
+        DigitBox(8, 50, 22, 52), // floral blob on far left
+        DigitBox(42, 48, 18, 58), // left meter bezel
+        DigitBox(82, 50, 10, 52), // "1"
+        DigitBox(102, 50, 10, 52), // "1"
+        DigitBox(122, 50, 24, 52), // "0"
+        DigitBox(182, 48, 18, 58), // right meter bezel
+      ];
+      final cleaned = cleanRowBoxes(raw, imageWidth: 220);
+      expect(cleaned.length, 3);
+      expect(cleaned.map((b) => b.x).toList(), [82, 102, 122]);
+    });
+
     test('identifies narrow 7-segment digit 1', () {
       expect(isNarrowOne(const DigitBox(60, 20, 10, 44)), isTrue);
       expect(isNarrowOne(const DigitBox(82, 20, 24, 44)), isFalse);
