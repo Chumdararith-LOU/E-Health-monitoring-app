@@ -4,18 +4,25 @@
 #   ./build.sh apk dev      debug APK that talks to this PC over the LAN
 #   ./build.sh apk prod     release APK that talks to the hosted API
 #   ./build.sh aab prod     release app bundle (for the Play Store)
-#   ./build.sh run dev      run on the connected phone or emulator
+#   ./build.sh run dev      run on the phone (picks it for you; -d <id> to choose)
+#   ./build.sh connect <ip:port>   connect a phone over Wi-Fi (remembered for next time)
 #
 # Settings come from build.env (copy build.env.example). Environment variables win.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 usage() {
-  sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
   exit 1
 }
 
 [ $# -ge 2 ] || usage
+if [ "$1" = connect ]; then
+  # wireless debugging: pair once with `adb pair`, then this saves the address for later
+  mkdir -p ../.dev
+  adb connect "$2" && echo "$2" > ../.dev/phone
+  exit 0
+fi
 action=$1
 target=$2
 shift 2 # anything left goes to flutter, e.g. -d <device id>
@@ -68,6 +75,25 @@ flutter pub get
 case $action in
   apk) flutter build apk "$mode" "${defines[@]}" "$@" ;;
   aab) flutter build appbundle "$mode" "${defines[@]}" "$@" ;;
-  run) flutter run "$mode" "${defines[@]}" "$@" ;;
+  run)
+    # no -d given: use the one Android phone that is connected
+    if ! [[ " $* " == *" -d "* || " $* " == *" --device-id"* ]]; then
+      phones() { flutter devices 2>/dev/null | awk -F'•' '/android/ { gsub(/^ +| +$/, "", $2); print $2 }'; }
+      found=$(phones)
+      if [ -z "$found" ] && [ -f ../.dev/phone ]; then
+        echo "==> no phone found, reconnecting to $(cat ../.dev/phone)"
+        adb connect "$(cat ../.dev/phone)" >/dev/null 2>&1 || true
+        found=$(phones)
+      fi
+      count=$(printf '%s\n' "$found" | grep -c . || true)
+      if [ "$count" -eq 1 ]; then
+        set -- -d "$found" "$@"
+      elif [ "$count" -gt 1 ]; then
+        echo "More than one phone: pick one with -d. Found:" >&2; printf '  %s\n' $found >&2; exit 1
+      else
+        echo "No phone found. Plug it in, or connect over Wi-Fi: ./ehealth.sh mobile connect <ip:port>" >&2; exit 1
+      fi
+    fi
+    flutter run "$mode" "${defines[@]}" "$@" ;;
   *) usage ;;
 esac

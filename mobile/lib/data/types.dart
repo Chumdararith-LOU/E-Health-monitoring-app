@@ -319,7 +319,19 @@ class Settings {
   }
 }
 
+/// Bump when the shape of the saved data changes.
+const dataVersion = 5;
+
 class DataState {
+  /// Nothing yet. Everything the app shows comes from the server.
+  const DataState.empty()
+      : version = dataVersion,
+        users = const [],
+        links = const [],
+        readings = const [],
+        fields = const [],
+        notes = const [];
+
   const DataState({
     required this.version,
     required this.users,

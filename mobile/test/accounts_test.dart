@@ -6,6 +6,7 @@ import 'package:ehealth_mobile/l10n/en.dart';
 import 'package:ehealth_mobile/l10n/strings.dart';
 import 'package:ehealth_mobile/screens/auth/accounts_api.dart';
 import 'package:ehealth_mobile/state/app_state.dart';
+import 'support/fixtures.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Map<String, Object?> _userJson({bool verified = true}) => {
@@ -100,7 +101,7 @@ void main() {
   });
 
   test('signInWithApi adds an unknown user, keeps the token, and signOut clears it', () {
-    final st = AppState(persist: false, enableLiveApi: false);
+    final st = AppState(persist: false, enableLiveApi: false, initialData: makeSeed());
     final user = AccountUser.fromJson(_userJson()).toAppUser();
     expect(st.userById('u-new'), isNull);
 

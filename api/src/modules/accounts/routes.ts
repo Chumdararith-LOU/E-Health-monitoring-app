@@ -10,6 +10,8 @@ import { type Db, getDb } from '../../shared/db';
 import { AppError, badRequest, conflict, forbidden, unauthorized } from '../../shared/errors';
 import { validate } from '../../shared/validate';
 import { adminRouter } from './admin-routes';
+import { adminApplicationsRouter, doctorApplicationsRouter } from './doctor-applications';
+import { overviewRouter } from './overview';
 import { consumeCode } from './codes';
 import { sendVerificationCode } from './email-verification';
 import { DUMMY_HASH, hashPassword, verifyPassword } from './password';
@@ -20,7 +22,10 @@ import { sharingRouter } from './sharing-routes';
 
 export const accountsRouter = Router();
 accountsRouter.use('/admin/users', adminRouter);
+accountsRouter.use('/admin/doctor-applications', adminApplicationsRouter);
+accountsRouter.use('/doctor-applications', doctorApplicationsRouter);
 accountsRouter.use('/sharing', sharingRouter);
+accountsRouter.use('/overview', overviewRouter);
 
 function dbOf(req: Request): Db {
   const getter = req.app.locals.getDb as (() => Db) | undefined;

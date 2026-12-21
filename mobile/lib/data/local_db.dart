@@ -1,8 +1,10 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
-import 'seed.dart';
 import 'types.dart';
+
+/// Blood pressure, pulse and blood sugar have their own boxes. Only extra measures are "fields".
+const _builtInFieldIds = {'systolic', 'diastolic', 'pulse', 'glucose'};
 
 /// A pending reading row queued in SQLite for `POST /api/v1/sync/push`.
 class PendingReadingRow {
@@ -208,9 +210,23 @@ class LocalDb {
     return n > 0;
   }
 
-  Future<void> seedIfEmpty(DataState seed) async {
-    if (await hasData()) return;
-    await replaceAll(seed, syncStatus: 'synced');
+  /// Forget everything saved on this phone: used when someone else signs in.
+  Future<void> clear() async {
+    final db = await open();
+    await db.transaction((txn) async {
+      for (final table in [
+        'local_reading_values',
+        'local_readings',
+        'local_doctor_notes',
+        'local_patient_links',
+        'local_custom_fields',
+        'local_reminders',
+        'local_users',
+        'sync_meta',
+      ]) {
+        await txn.delete(table);
+      }
+    });
   }
 
   Future<void> replaceAll(DataState state, {String syncStatus = 'synced'}) async {
@@ -490,6 +506,7 @@ class LocalDb {
       }
 
       for (final f in pull.fields) {
+        if (_builtInFieldIds.contains(f.id)) continue; // the app already has these four
         await txn.insert(
           'local_custom_fields',
           {
@@ -578,7 +595,7 @@ class LocalDb {
     }
 
     return DataState(
-      version: seedVersion,
+      version: dataVersion,
       users: [
         for (final u in userRows)
           AppUser(
@@ -608,6 +625,7 @@ class LocalDb {
       ],
       fields: [
         for (final f in fieldRows)
+          if (!_builtInFieldIds.contains(f['id'])) // an older sync stored these as extras
           CustomField(
             id: f['id'] as String,
             nameEn: f['name_en'] as String,

@@ -9,7 +9,8 @@ import '../../data/ranges.dart';
 import '../../data/types.dart';
 import '../../state/app_state.dart';
 import '../../widgets/widgets.dart';
-import '../links/link_screens.dart';
+import '../auth/doctor_application_screen.dart';
+import '../links/sharing_screens.dart';
 import '../shell.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -33,7 +34,6 @@ class SettingsScreen extends StatelessWidget {
           const Icon(Mdi.accountCircle, size: 36, color: C.textMuted),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              AppText(t('signedInAs'), variant: TextVariant.caption, color: C.textMuted),
               AppText(i18n.name(user), variant: TextVariant.heading),
               AppText('${i18n.role(user.role)} · ${i18n.digits(user.phone)}', variant: TextVariant.label, color: C.textMuted),
             ]),
@@ -74,11 +74,11 @@ class SettingsScreen extends StatelessWidget {
           Gap(children: [
             const Icon(Mdi.bellRingOutline, size: 26, color: C.primary),
             Expanded(child: AppText(t('reminder'), weight: W.medium)),
+            InfoButton(title: t('reminder'), body: t('reminderInfo')),
             AppToggle(value: s.reminderOn, onChanged: (v) => set(s.copyWith(reminderOn: v)), label: t('reminder')),
           ]),
           if (s.reminderOn) ...[
             const AppDivider(),
-            AppText(t('reminderTime'), variant: TextVariant.label, color: C.textMuted),
             Semantics(
               liveRegion: true,
               child: AppText(i18n.timeOfMinutes(s.reminderMinutes), variant: TextVariant.title, align: TextAlign.center),
@@ -103,25 +103,26 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ),
             ]),
-            AppText(t('reminderHint'), variant: TextVariant.caption, color: C.textMuted),
           ],
         ]),
       ],
       AppCard(
         padding: const EdgeInsets.symmetric(horizontal: Sp.lg, vertical: Sp.xs),
         children: [
-          if (user.role == Role.patient)
-            ListRow(icon: Mdi.accountGroupOutline, title: t('careTeam'), onTap: () => push(context, const CareTeamScreen()))
-          else
+          ListRow(icon: Mdi.accountGroupOutline, title: t('shrTitle'), onTap: () => push(context, const SharingScreen())),
+          // signed in to the API and not a doctor yet
+          if (st.token != null && user.role != Role.doctor && user.role != Role.admin)
             ListRow(
-              icon: Mdi.accountMultipleOutline,
-              title: t('linkedPatients'),
-              subtitle: st.patients.map(i18n.name).join(', '),
-              onTap: () => push(context, const CareTeamScreen()),
+              icon: Mdi.stethoscope,
+              title: t('docBecome'),
+              onTap: () => push(context, const DoctorApplicationScreen()),
             ),
         ],
       ),
-      SectionTitle(t('ranges')),
+      Gap(children: [
+        Expanded(child: SectionTitle(t('rangesShort'))),
+        InfoButton(title: t('rangesShort'), body: t('rangesHint')),
+      ]),
       AppCard(children: [
         for (final k in measureOrder)
           Gap(children: [
@@ -129,32 +130,8 @@ class SettingsScreen extends StatelessWidget {
             AppText('${i18n.n(measures[k]!.normalMin)}–${i18n.n(measures[k]!.normalMax)}', weight: W.semibold),
             SizedBox(width: 52, child: AppText(measures[k]!.unit, variant: TextVariant.caption, color: C.textMuted)),
           ]),
-        AppText(t('rangesHint'), variant: TextVariant.caption, color: C.textMuted),
       ]),
-      SectionTitle(t('aboutDemo')),
-      AppCard(children: [
-        AppText(t('aboutDemoBody'), variant: TextVariant.label),
-        AppText('${t('version')} ${i18n.digits('1.0.0')} (demo)', variant: TextVariant.caption, color: C.textMuted),
-        AppButton(
-          variant: BtnVariant.secondary,
-          icon: Mdi.restore,
-          label: t('resetDemo'),
-          onPressed: () async {
-            final c = await ask(
-              context,
-              title: t('resetConfirmTitle'),
-              body: t('resetConfirmBody'),
-              icon: Mdi.restoreAlert,
-              iconColor: C.danger,
-              buttons: [DialogBtn('reset', t('reset'), BtnVariant.danger), DialogBtn('cancel', t('cancel'))],
-            );
-            if (c == 'reset' && context.mounted) {
-              st.resetData();
-              showToast(context, t('resetDone'));
-            }
-          },
-        ),
-      ]),
+      AppText('${t('version')} ${i18n.digits('1.0.0')}', variant: TextVariant.caption, color: C.textMuted),
       AppButton(
         variant: BtnVariant.dangerGhost,
         icon: Mdi.logout,

@@ -18,11 +18,12 @@ import '../../data/types.dart';
 import '../../state/app_state.dart';
 import '../../widgets/widgets.dart';
 import '../history/reading_detail_screen.dart';
+import '../home/person_picker.dart';
+import 'all_chart.dart';
 import '../shell.dart';
 
 /// 7, 30, 90 days; -1 = custom.
 const _custom = -1;
-const _hideDevBanner = bool.fromEnvironment('HIDE_DEV');
 
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key});
@@ -418,7 +419,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         );
 
     return AppScreen(children: [
-      const PatientSwitcher(),
+      const PersonChip(),
       Segmented<int>(
         label: t('period'),
         value: _period,
@@ -454,19 +455,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
             label: t('retry'),
             onPressed: () => setState(() => _syncLiveReport(st, force: true)),
           ),
-      ] else if (!_hideDevBanner && _apiLoading)
-        AppBanner(text: t('liveApiLoading'))
-      else if (!_hideDevBanner && liveSummary != null)
-        AppBanner(
-          text: t('liveApiConnected', {
-                'fields': liveSummary.fields.length,
-                'missed': liveSummary.missedDays,
-                'outOfRange': liveSummary.outOfRangeCount,
-              }) +
-              (liveSummary.fields.isEmpty && !hasLiveSeriesData(liveSeries)
-                  ? ' ${t('liveApiDemoFallback')}'
-                  : ''),
-        ),
+      ] else if (st.token != null && !_apiLoading && liveSummary != null)
+        SyncStatus(synced: st.pendingSyncCount == 0),
       AppCard(children: [
         Row(children: [
           const Icon(Mdi.chartLine, size: 20, color: C.primary),
@@ -557,6 +547,22 @@ class _ReportsScreenState extends State<ReportsScreen> {
           if (i < overviewRows.length - 1) const AppDivider(),
         ],
       ]),
+      AllChart(
+        key: ValueKey('all-$_period-${from.millisecondsSinceEpoch}'),
+        series: [
+          ChartSeries(
+              key: 'sys', label: t('m_systolic'), color: C.series1, points: pts('systolic', (r) => r.systolic)),
+          ChartSeries(
+              key: 'dia', label: t('m_diastolic'), color: C.series2, points: pts('diastolic', (r) => r.diastolic)),
+          ChartSeries(
+              key: 'pul', label: t('m_pulse'), color: const Color(0xFF0F7F80), points: pts('pulse', (r) => r.pulse)),
+          ChartSeries(
+              key: 'glu', label: t('m_glucose'), color: const Color(0xFF7A3DB5), points: glucosePoints),
+        ],
+        from: from,
+        to: to,
+        onOpen: openReading,
+      ),
       for (final (title, unit, dec, series) in charts)
         _ChartCard(
           key: ValueKey('$title-$_period-${from.millisecondsSinceEpoch}'),
@@ -675,6 +681,24 @@ class _ChartCardState extends State<_ChartCard> {
           label: _asTable ? t('chartView') : t('tableView'),
           onPressed: () => setState(() => _asTable = !_asTable),
         ),
+    ]);
+  }
+}
+
+/// A tick when the phone and the server hold the same data, a cross when not.
+class SyncStatus extends StatelessWidget {
+  const SyncStatus({super.key, required this.synced});
+
+  final bool synced;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppScope.of(context).i18n.t;
+    final color = synced ? C.ok : C.danger;
+    return Gap(children: [
+      Icon(synced ? Mdi.checkCircle : Mdi.closeCircle, size: 20, color: color),
+      Expanded(child: AppText(t(synced ? 'synced' : 'notSynced'), variant: TextVariant.label, color: color)),
+      InfoButton(title: t(synced ? 'synced' : 'notSynced'), body: t('syncInfo')),
     ]);
   }
 }

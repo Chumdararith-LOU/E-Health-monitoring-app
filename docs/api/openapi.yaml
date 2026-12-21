@@ -47,6 +47,18 @@ paths:
     $ref: './accounts.yaml#/adminUsers'
   /admin/users/{userId}:
     $ref: './accounts.yaml#/adminUserById'
+  /doctor-applications:
+    $ref: './accounts.yaml#/doctorApplications'
+  /doctor-applications/mine:
+    $ref: './accounts.yaml#/doctorApplicationsMine'
+  /admin/doctor-applications:
+    $ref: './accounts.yaml#/adminDoctorApplications'
+  /admin/doctor-applications/{id}/document:
+    $ref: './accounts.yaml#/adminDoctorApplicationDocument'
+  /admin/doctor-applications/{id}/approve:
+    $ref: './accounts.yaml#/adminDoctorApplicationApprove'
+  /admin/doctor-applications/{id}/reject:
+    $ref: './accounts.yaml#/adminDoctorApplicationReject'
   /admin/users/{userId}/links:
     $ref: './accounts.yaml#/adminUserLinks'
   /admin/users/{userId}/links/{linkId}:
@@ -61,8 +73,8 @@ paths:
     $ref: './accounts.yaml#/sharingApprove'
   /sharing/links/{linkId}:
     $ref: './accounts.yaml#/sharingLinkById'
-  /doctor/patients:
-    $ref: './accounts.yaml#/doctorPatients'
+  /overview:
+    $ref: './accounts.yaml#/overview'
   /patients/{patientId}/notes:
     $ref: './accounts.yaml#/patientNotes'
 

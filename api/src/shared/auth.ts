@@ -36,12 +36,14 @@ export async function verifyToken(token: string): Promise<AuthUser> {
   }
 }
 
-export type AccountCheck = (user: AuthUser) => Promise<boolean>;
+// Returns the account's current role, or false to refuse the token.
+export type AccountCheck = (user: AuthUser) => Promise<Role | false>;
 
 let accountCheck: AccountCheck | undefined;
 
 // Called by the accounts module from its startup hook. Returning false refuses a valid token,
-// so a suspended account is locked out at once instead of when its token expires.
+// so a suspended account is locked out at once instead of when its token expires. A role is
+// taken from here too, so a role change applies at the next request, not after the 7-day token.
 export function registerAccountCheck(fn: AccountCheck): void {
   accountCheck = fn;
 }
@@ -51,10 +53,11 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
   if (!token) return next(unauthorized());
   const user = await verifyToken(token);
   // 401 so the apps sign the user out
-  if (accountCheck && !(await accountCheck(user))) {
+  const role = accountCheck ? await accountCheck(user) : user.role;
+  if (role === false) {
     return next(unauthorized('account_suspended', 'errors.account_suspended'));
   }
-  req.user = user;
+  req.user = { ...user, role };
   next();
 };
 

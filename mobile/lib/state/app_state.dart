@@ -14,8 +14,10 @@ import '../api/api_client.dart';
 import '../api/reports_repository.dart';
 import '../data/dates.dart';
 import '../data/local_db.dart';
-import '../data/seed.dart';
+import '../data/people.dart';
+import '../data/stats.dart';
 import '../data/types.dart';
+import '../screens/auth/accounts_api.dart';
 import '../l10n/strings.dart';
 import 'sync_service.dart';
 
@@ -36,9 +38,11 @@ class AppState extends ChangeNotifier {
     ApiClient? api,
     ReportsRepository? reportsRepo,
     LocalDb? localDb,
+    DataState? initialData, // only tests start with data; the app starts empty
   })  : _persist = persist,
         _enableLiveApi = enableLiveApi,
         api = api ?? ApiClient(),
+        data = initialData ?? const DataState.empty(),
         _localDb = localDb ?? (persist ? LocalDb() : null) {
     this.reportsRepo = reportsRepo ?? ApiReportsRepository(this.api);
     if (_localDb != null) {
@@ -54,7 +58,7 @@ class AppState extends ChangeNotifier {
   SyncService? _syncService;
 
   bool ready = false;
-  DataState data = makeSeed();
+  DataState data;
   Settings settings = const Settings();
   String? userId;
   String? token;
@@ -62,6 +66,15 @@ class AppState extends ChangeNotifier {
   int pendingSyncCount = 0;
   bool isSyncing = false;
   DateTime? lastSyncedAt;
+
+  /// The people I can see, with their newest reading and flags (from `GET /overview`).
+  List<OverviewPerson> overview = const [];
+
+  /// People who asked to see my data and wait for my answer.
+  int pendingRequests = 0;
+
+  /// Whose data is saved on this phone. Someone else signing in starts from nothing.
+  String? _dataOwnerId;
 
   /// People who share their data with the signed-in account (from `GET /sharing`).
   Set<String> _sharedOwnerIds = {};
@@ -85,6 +98,11 @@ class AppState extends ChangeNotifier {
           userId = saved['userId'] as String?;
           token = saved['token'] as String?;
           selectedPatientId = saved['selectedPatientId'] as String?;
+          pendingRequests = (saved['pendingRequests'] as num?)?.toInt() ?? 0;
+          overview = [
+            for (final o in (saved['overview'] as List<dynamic>? ?? const []))
+              OverviewPerson.fromJson(o as Map<String, dynamic>),
+          ];
           settings = Settings.fromJson(saved['settings'] as Map<String, dynamic>? ?? {});
         }
       } catch (_) {
@@ -93,8 +111,8 @@ class AppState extends ChangeNotifier {
     }
     if (_localDb != null) {
       try {
-        await _localDb.seedIfEmpty(data);
         data = await _localDb.loadSnapshot();
+        _dataOwnerId = await _localDb.getMeta('owner_user_id');
         pendingSyncCount = await _localDb.countPendingSync();
       } catch (_) {
         // fallback to in-memory seed if SQLite fails to open
@@ -118,6 +136,8 @@ class AppState extends ChangeNotifier {
             'userId': userId,
             'token': token,
             'selectedPatientId': selectedPatientId,
+            'pendingRequests': pendingRequests,
+            'overview': [for (final o in overview) o.toJson()],
           }),
         );
       } catch (_) {
@@ -195,19 +215,53 @@ class AppState extends ChangeNotifier {
     return data.users.where((x) => ids.contains(x.id)).toList();
   }
 
-  /// Patient currently shown in History / Reports / Record.
-  AppUser? get patient {
-    final ps = patients;
-    if (ps.isEmpty) return null;
-    return ps.firstWhere((p) => p.id == selectedPatientId, orElse: () => ps.first);
+  /// Me, then everyone who shares with me. This is who the person dropdown offers.
+  List<AppUser> get people {
+    final u = user;
+    if (u == null) return const [];
+    return [u, ...patients.where((p) => p.id != u.id)];
   }
 
-  bool canView(String patientId) => patients.any((p) => p.id == patientId);
+  /// Whose data History, Reports, Record and Home show. The last person chosen, if they still
+  /// share; otherwise me when I have readings of my own, otherwise whoever has the newest data.
+  AppUser? get patient {
+    final ps = people;
+    if (ps.isEmpty) return null;
+    final chosen = selectedPatientId;
+    if (chosen != null) {
+      for (final p in ps) {
+        if (p.id == chosen) return p;
+      }
+    }
+    final me = ps.first;
+    if (readingsOf(me.id).isNotEmpty) return me;
+    AppUser? best;
+    DateTime? bestAt;
+    for (final p in ps.skip(1)) {
+      final rs = readingsOf(p.id);
+      if (rs.isNotEmpty && (bestAt == null || rs.first.takenAt.isAfter(bestAt))) {
+        best = p;
+        bestAt = rs.first.takenAt;
+      }
+    }
+    return best ?? me;
+  }
 
+  /// Who a new reading is for: the chosen person if I may add readings for them, otherwise me.
+  /// A reading never goes to someone else by accident.
+  AppUser? get recordSubject {
+    final chosen = patient;
+    if (chosen != null && canRecord(chosen.id)) return chosen;
+    return user;
+  }
+
+  bool canView(String patientId) => patientId == userId || patients.any((p) => p.id == patientId);
+
+  /// Anyone can record for themselves, and for people who gave them "add" permission.
   bool canRecord(String patientId) {
     final u = user;
     if (u == null) return false;
-    if (u.role == Role.patient) return u.id == patientId || _sharesWithMe(patientId, write: true);
+    if (u.id == patientId || _sharesWithMe(patientId, write: true)) return true;
     return u.role == Role.caretaker && canView(patientId);
   }
 
@@ -215,11 +269,9 @@ class AppState extends ChangeNotifier {
   bool canEditReading(Reading r) {
     final u = user;
     if (u == null) return false;
-    if (u.role == Role.patient) {
-      return r.patientId == u.id || (r.enteredBy == u.id && _sharesWithMe(r.patientId, write: true));
-    }
-    if (u.role == Role.caretaker) return r.enteredBy == u.id && canView(r.patientId);
-    return false;
+    if (r.patientId == u.id) return true;
+    if (r.enteredBy != u.id) return false;
+    return _sharesWithMe(r.patientId, write: true) || (u.role == Role.caretaker && canView(r.patientId));
   }
 
   /// Newest first.
@@ -244,40 +296,164 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
-  List<AppTab> get visibleTabs {
-    final r = user?.role;
-    final canRecordRole = r == Role.patient || r == Role.caretaker;
-    return [for (final t in AppTab.values) if (t != AppTab.record || canRecordRole) t];
-  }
+  /// Everyone has every tab: anyone can record their own readings.
+  List<AppTab> get visibleTabs => AppTab.values;
 
   // ---------- actions ----------
 
-  void signIn(String id) {
+  /// Signs in without a server, for tests only.
+  @visibleForTesting
+  void signInForTest(String id) {
     userId = id;
     token = null;
     selectedPatientId = null;
     tab = AppTab.home;
     _changed();
-    final target = userById(id);
-    if (_enableLiveApi && target != null) {
-      unawaited(_fetchDevToken(id, target.role));
-    }
   }
 
   /// Real sign-in (`POST /auth/login` or `/auth/register`). Keeps the token and adds the user
   /// to the local data when this phone has not seen them yet.
   void signInWithApi(AppUser apiUser, String apiToken) {
-    if (userById(apiUser.id) == null) {
-      data = data.copyWith(users: [...data.users, apiUser]);
+    if (_dataOwnerId != null && _dataOwnerId != apiUser.id) {
+      data = const DataState.empty();
+      _sharedOwnerIds = {};
+      overview = const [];
+      pendingRequests = 0;
     }
+    final known = userById(apiUser.id);
+    if (known == null) {
+      data = data.copyWith(users: [...data.users, apiUser]);
+    } else if ((apiUser.role == Role.doctor) != (known.role == Role.doctor)) {
+      // approved (or no longer) a doctor since this phone last saw them
+      setUserRole(known.id, apiUser.role, notify: false);
+    }
+    final sameAccount = _dataOwnerId == apiUser.id;
     userId = apiUser.id;
     token = apiToken;
-    selectedPatientId = null;
+    if (!sameAccount) selectedPatientId = null; // the same account keeps its last choice
     tab = AppTab.home;
     _changed();
-    if (_enableLiveApi) {
-      unawaited(_hydrateFromApi(apiUser.id, apiToken));
+    unawaited(_openSession(apiUser, apiToken));
+  }
+
+  // After signing in: forget a previous person's data, then load this one's from the server.
+  Future<void> _openSession(AppUser apiUser, String activeToken) async {
+    final db = _localDb;
+    if (db != null) {
+      try {
+        if (_dataOwnerId != null && _dataOwnerId != apiUser.id) {
+          await db.clear();
+        }
+        await db.upsertUser(apiUser);
+        await db.setMeta('owner_user_id', apiUser.id);
+      } catch (_) {
+        // the phone's database is a cache: carry on without it
+      }
     }
+    _dataOwnerId = apiUser.id;
+    if (!_enableLiveApi) return;
+    unawaited(_hydrateFromApi(apiUser.id, activeToken));
+    await syncNow();
+    await refreshOverview();
+  }
+
+  /// Asks the server who I can see and how they are doing. Keeps the old answer when offline.
+  Future<void> refreshOverview() async {
+    final activeToken = token;
+    final me = userId;
+    if (!_enableLiveApi || activeToken == null || me == null) return;
+    try {
+      final people = await api.overview(activeToken);
+      var waiting = pendingRequests;
+      try {
+        waiting = (await api.sharing(activeToken)).sharedByMe.where((l) => l.pending).length;
+      } catch (_) {
+        // the list is enough without the count
+      }
+      if (_disposed || userId != me) return;
+      overview = people;
+      pendingRequests = waiting;
+      _changed();
+    } catch (_) {
+      // offline: Home keeps what it had
+    }
+  }
+
+  /// Everyone I can see, with the numbers Home shows: the server's answer when there is one,
+  /// otherwise worked out from the readings on this phone.
+  List<PersonStatus> get peopleStatus {
+    final u = user;
+    if (u == null) return const [];
+    final rows = overview.any((o) => o.isMe) ? _fromOverview() : _fromLocal();
+    return rows..sort(comparePeople);
+  }
+
+  List<PersonStatus> _fromOverview() => [
+        for (final o in overview)
+          if (o.isMe || canView(o.id))
+            PersonStatus(
+              person: userById(o.id) ?? o.toAppUser(),
+              isMe: o.isMe,
+              canWrite: canRecord(o.id),
+              latestAt: o.latestAt,
+              systolic: o.latest['systolic'],
+              diastolic: o.latest['diastolic'],
+              pulse: o.latest['pulse'],
+              glucose: o.latest['glucose'],
+              level: worstLevel(
+                systolic: o.latest['systolic'],
+                diastolic: o.latest['diastolic'],
+                pulse: o.latest['pulse'],
+                glucose: o.latest['glucose'],
+              ),
+              recordedToday: o.recordedToday,
+              outOfRange7: o.outOfRange7,
+              missed7: o.missedDays7,
+              needsAttention: o.needsAttention,
+            ),
+      ];
+
+  List<PersonStatus> _fromLocal() => [
+        for (final p in people)
+          () {
+            final rs = readingsOf(p.id);
+            final s = summarize(rs);
+            final last = s.latest;
+            return PersonStatus(
+              person: p,
+              isMe: p.id == userId,
+              canWrite: canRecord(p.id),
+              latestAt: last?.takenAt,
+              systolic: last?.systolic,
+              diastolic: last?.diastolic,
+              pulse: last?.pulse,
+              glucose: last?.glucose,
+              level: s.latestLevel,
+              recordedToday: todayReadingOf(p.id) != null,
+              outOfRange7: s.outOfRange7,
+              missed7: s.missed7,
+              needsAttention: s.attentionScore > 0,
+            );
+          }(),
+      ];
+
+  /// Switches someone between doctor and not, when the server says their role changed.
+  void setUserRole(String id, Role role, {bool notify = true}) {
+    final u = userById(id);
+    if (u == null || u.role == role) return;
+    final next = AppUser(
+      id: u.id,
+      role: role,
+      nameEn: u.nameEn,
+      nameKm: u.nameKm,
+      phone: u.phone,
+      age: u.age,
+      conditionsEn: u.conditionsEn,
+      conditionsKm: u.conditionsKm,
+    );
+    data = data.copyWith(users: [for (final x in data.users) x.id == id ? next : x]);
+    unawaited(_localDb?.upsertUser(next));
+    if (notify) _changed();
   }
 
   /// Replaces the people who share with me with what the API says now, then loads their readings.
@@ -312,6 +488,7 @@ class AppState extends ChangeNotifier {
         // offline: keep what we already have
       }
     }
+    unawaited(refreshOverview());
   }
 
   // A sync reloads from the phone's database, which does not hold shared links. Carry them over.
@@ -334,18 +511,6 @@ class AppState extends ChangeNotifier {
         for (final r in before.readings) if (_sharedOwnerIds.contains(r.patientId)) r,
       ],
     );
-  }
-
-  Future<void> _fetchDevToken(String id, Role role) async {
-    try {
-      final res = await api.devLogin(role);
-      if (_disposed || userId != id) return;
-      token = res.token;
-      _changed();
-      unawaited(_hydrateFromApi(id, res.token));
-    } catch (_) {
-      // API not running — standalone demo mode continues without a token.
-    }
   }
 
   Future<void> _hydrateFromApi(String expectedUserId, String activeToken) async {
@@ -449,6 +614,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     if (_enableLiveApi && token != null) {
       await syncNow();
+      await refreshOverview();
     }
   }
 
@@ -540,12 +706,6 @@ class AppState extends ChangeNotifier {
 
   void removeLink(String id) {
     data = data.copyWith(links: data.links.where((l) => l.id != id).toList());
-    _changed();
-  }
-
-  void resetData() {
-    data = makeSeed();
-    selectedPatientId = null;
     _changed();
   }
 }

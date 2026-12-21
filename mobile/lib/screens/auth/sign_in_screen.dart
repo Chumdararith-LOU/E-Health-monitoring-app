@@ -3,7 +3,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../data/seed.dart';
 import '../../data/types.dart';
 import '../../l10n/strings.dart';
 import '../../state/app_state.dart';
@@ -13,13 +12,6 @@ import 'accounts_api.dart';
 import 'forgot_password_screen.dart';
 import 'register_screen.dart';
 import 'verify_email_screen.dart';
-
-const _roleIcons = {
-  Role.patient: Mdi.accountHeart,
-  Role.caretaker: Mdi.handHeart,
-  Role.family: Mdi.accountGroup,
-  Role.doctor: Mdi.stethoscope,
-};
 
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key});
@@ -46,22 +38,6 @@ class _SignInScreenState extends State<SignInScreen> {
     if (_errId != null || _errPw != null || _errForm != null) {
       setState(() => _errId = _errPw = _errForm = null);
     }
-  }
-
-  // The API is not running: fall back to the local demo accounts. Returns an error text, or null when signed in.
-  String? _signInLocally() {
-    final st = AppScope.read(context);
-    final t = st.i18n.t;
-    String norm(String s) => fromKhmerDigits(s).replaceAll(RegExp(r'\D'), '');
-    final typed = norm(_id.text);
-    AppUser? u;
-    for (final x in st.data.users) {
-      if (norm(x.phone).isNotEmpty && norm(x.phone) == typed) u = x;
-    }
-    if (u == null) return t('errNoAccount');
-    if (u.role == Role.admin) return t('errAdminWeb');
-    st.signIn(u.id);
-    return null;
   }
 
   Future<void> _submit() async {
@@ -99,8 +75,7 @@ class _SignInScreenState extends State<SignInScreen> {
           return;
         }
       } catch (e) {
-        eForm = isOffline(e) ? _signInLocally() : accountErrorText(st.i18n, e);
-        if (eForm == null) return; // signed in with the local demo data
+        eForm = accountErrorText(st.i18n, e);
       } finally {
         if (mounted) setState(() => _busy = false);
       }
@@ -118,16 +93,6 @@ class _SignInScreenState extends State<SignInScreen> {
     final st = AppScope.of(context);
     final i18n = st.i18n;
     final t = i18n.t;
-    Widget demoAccount(Role role, String id) {
-      final account = st.userById(id);
-      return ListRow(
-        icon: _roleIcons[role],
-        title: i18n.role(role),
-        subtitle: '${i18n.name(account)} · ${i18n.digits(account?.phone ?? '')}',
-        onTap: () => st.signIn(id),
-      );
-    }
-
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
       child: Scaffold(
@@ -203,15 +168,6 @@ class _SignInScreenState extends State<SignInScreen> {
                 disabled: _busy,
                 onPressed: () => push(context, const RegisterScreen()),
               ),
-            ]),
-            SectionTitle(t('demoAccounts')),
-            AppCard(children: [
-              AppText(t('demoAccountsHint'), variant: TextVariant.label, color: C.textMuted),
-              for (final login in demoLogins.entries) ...[
-                const AppDivider(),
-                demoAccount(login.key, login.value),
-              ],
-              AppText(t('aboutDemoBody'), variant: TextVariant.caption, color: C.textMuted),
             ]),
             AppText(t('errAdminWeb'), variant: TextVariant.caption, color: C.textMuted, align: TextAlign.center),
           ]),

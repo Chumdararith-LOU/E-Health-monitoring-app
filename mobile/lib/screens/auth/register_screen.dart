@@ -9,6 +9,7 @@ import '../../state/app_state.dart';
 import '../../widgets/widgets.dart';
 import '../shell.dart';
 import 'accounts_api.dart';
+import 'doctor_application_screen.dart';
 import 'verify_email_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -23,6 +24,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _email = TextEditingController();
   final _phone = TextEditingController();
   final _pw = TextEditingController();
+  final _licence = TextEditingController();
+  LicencePhoto? _photo;
+  bool _isDoctor = false;
+  String? _errLicence, _errPhoto;
   Role _role = Role.patient;
   bool _showPw = false;
   bool _busy = false;
@@ -36,6 +41,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _email.dispose();
     _phone.dispose();
     _pw.dispose();
+    _licence.dispose();
     super.dispose();
   }
 
@@ -59,12 +65,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) eEmail = t('acctErrEmail');
     if (phone.isNotEmpty && (phoneDigits.length < 8 || phoneDigits.length > 16)) ePhone = t('acctErrPhone');
     if (_pw.text.length < _minPassword) ePw = t('acctErrNewPassword', {'n': _minPassword});
-    if (eName != null || eEmail != null || ePhone != null || ePw != null) {
+    final licence = _licence.text.trim();
+    final photo = _photo;
+    final eLicence = _isDoctor && licence.length < 3 ? t('docErrLicence') : null;
+    final ePhoto = _isDoctor && photo == null ? t('docErrPhoto') : null;
+    if (eName != null || eEmail != null || ePhone != null || ePw != null || eLicence != null || ePhoto != null) {
       setState(() {
         _errName = eName;
         _errEmail = eEmail;
         _errPhone = ePhone;
         _errPw = ePw;
+        _errLicence = eLicence;
+        _errPhoto = ePhoto;
       });
       return;
     }
@@ -81,12 +93,26 @@ class _RegisterScreenState extends State<RegisterScreen> {
         phone: phone,
         password: _pw.text,
       );
+      // The account exists. A doctor's licence goes up now; if that fails they can send it later.
+      String? notice;
+      var noticeIsWarning = false;
+      if (_isDoctor && photo != null) {
+        try {
+          await st.api.applyAsDoctor(session.token, licenseNo: licence, bytes: photo.bytes, mime: photo.mime);
+          notice = t('docRegisterOk');
+        } catch (_) {
+          notice = t('docRegisterFail');
+          noticeIsWarning = true;
+        }
+      }
       if (!mounted) return;
-      // The account exists and a code was emailed. Verify, then sign in.
+      // A code was emailed. Verify, then sign in.
       nav.pushReplacement(MaterialPageRoute<void>(
         builder: (_) => VerifyEmailScreen(
           email: email,
           token: session.token,
+          notice: notice,
+          noticeIsWarning: noticeIsWarning,
           onFinished: () {
             nav.popUntil((r) => r.isFirst);
             st.signInWithApi(session.user.toAppUser(), session.token);
@@ -164,6 +190,24 @@ class _RegisterScreenState extends State<RegisterScreen> {
             ),
           ),
         ),
+        Row(children: [
+          Expanded(child: AppText(t('docRegisterToggle'), weight: W.semibold)),
+          Switch(value: _isDoctor, onChanged: (v) => setState(() => _isDoctor = v)),
+        ]),
+        if (_isDoctor)
+          LicenceFields(
+            controller: _licence,
+            photo: _photo,
+            onPhoto: (p) => setState(() {
+              _photo = p;
+              _errPhoto = null;
+            }),
+            errorLicence: _errLicence,
+            errorPhoto: _errPhoto,
+            onChanged: () {
+              if (_errLicence != null) setState(() => _errLicence = null);
+            },
+          ),
         AppButton(label: t('acctRegister'), icon: Mdi.login, loading: _busy, onPressed: _submit),
       ]),
     );

@@ -59,7 +59,8 @@ export interface AdminUserDto extends UserDto {
 }
 
 export interface SuspendUserInput {
-  suspended: boolean;
+  suspended?: boolean;
+  role?: 'user'; // takes doctor status away
 }
 
 export interface AdminLinkDto {
@@ -117,4 +118,60 @@ export interface SharingListDto {
 
 export interface SharingPermissionInput {
   permission: 'read' | 'write';
+}
+
+// ---- doctor applications ----
+
+export interface DoctorApplicationDto {
+  id: string;
+  status: 'pending' | 'approved' | 'rejected';
+  licenseNo: string;
+  createdAt: string;
+  reviewedAt: string | null;
+  rejectReason: string | null;
+}
+
+export interface AdminDoctorApplicationDto extends DoctorApplicationDto {
+  documentMime: 'image/jpeg' | 'image/png' | 'application/pdf' | string;
+  documentSize: number;
+  applicant: {
+    id: string;
+    nameEn: string;
+    nameKm: string;
+    email: string | null;
+    phone: string | null;
+  };
+}
+
+export interface RejectApplicationInput {
+  reason: string;
+}
+
+// ---- overview: me and the people who share their data with me ----
+
+export interface OverviewPersonDto {
+  person: {
+    id: string;
+    nameEn: string;
+    nameKm: string;
+    age: number | null;
+    conditionsEn: string | null;
+    conditionsKm: string | null;
+  };
+  isMe: boolean;
+  /** self, or what the person allows me: read to view, write to also add readings */
+  permission: 'self' | 'read' | 'write';
+  latest: { measuredAt: string; values: Record<string, number> } | null;
+  recordedToday: boolean;
+  /** 7-day average per field; empty when there are no readings that week */
+  avg7: Record<string, number>;
+  outOfRange7: number;
+  /** days without a reading in the last 7, from their first reading, not counting today */
+  missedDays7: number;
+  needsAttention: boolean;
+}
+
+export interface OverviewDto {
+  /** attention first, then the newest data, people with no data last */
+  people: OverviewPersonDto[];
 }

@@ -65,7 +65,7 @@ describe('dev login', () => {
       .set('Authorization', `Bearer ${login.body.token}`);
     expect(res.status).toBe(200);
     expect(res.body).toEqual(devUsers.doctor);
-    expect(res.body.role).toBe('user');
+    expect(res.body.role).toBe('doctor');
   });
 
   it('login by userId works, bad body → 400, unknown userId → 404', async () => {

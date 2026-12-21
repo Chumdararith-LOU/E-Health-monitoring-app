@@ -62,6 +62,7 @@ cd mobile && flutter analyze && flutter test
 
 - [AGENTS.md](AGENTS.md) — architecture, module ownership, and git rules
 - [docs/database.md](docs/database.md) — Drizzle schemas, migrations, and seeds
+- [docs/scripts.md](docs/scripts.md) — `./ehealth.sh`: start, stop, reset and build with one command
 - [docs/auth.md](docs/auth.md) — JWT auth, dev login, and patient access checks
 - [docs/api/README.md](docs/api/README.md) — OpenAPI contract, linting, and Prism mock server
 - [web/README.md](web/README.md) & [mobile/README.md](mobile/README.md) — client setup and screen ownership

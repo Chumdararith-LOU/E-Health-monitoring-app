@@ -1,6 +1,6 @@
 import 'package:ehealth_mobile/app.dart';
 import 'package:ehealth_mobile/data/ranges.dart';
-import 'package:ehealth_mobile/data/seed.dart';
+import 'support/fixtures.dart';
 import 'package:ehealth_mobile/data/stats.dart';
 import 'package:ehealth_mobile/data/types.dart';
 import 'package:ehealth_mobile/l10n/en.dart';
@@ -131,7 +131,7 @@ void main() {
     tester.view.devicePixelRatio = 2.75;
     addTearDown(tester.view.reset);
 
-    final state = AppState(persist: false, enableLiveApi: false);
+    final state = AppState(persist: false, enableLiveApi: false, initialData: makeSeed());
     await state.load();
     await tester.pumpWidget(EHealthApp(state: state));
     await tester.pumpAndSettle();
@@ -140,31 +140,30 @@ void main() {
     state.setSettings(state.settings.copyWith(lang: Lang.en));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(find.text('Patient').hitTestable(), 300, scrollable: find.byType(Scrollable).first);
-    await tester.tap(find.text('Patient'));
+    state.signInForTest('p1');
     await tester.pumpAndSettle();
     expect(find.text('Not recorded yet today'), findsOneWidget);
     expect(find.text('Record now'), findsOneWidget);
 
     await tester.tap(find.text('Record now'));
     await tester.pumpAndSettle();
-    expect(find.text('How do you want to record?'), findsOneWidget);
+    expect(find.text('Blood pressure'), findsOneWidget);
   });
 
   testWidgets('photo review keeps the original caretaker patient and opens glucose first', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final state = AppState(persist: false, enableLiveApi: false);
+    final state = AppState(persist: false, enableLiveApi: false, initialData: makeSeed());
     await state.load();
     state.setSettings(state.settings.copyWith(lang: Lang.en));
-    state.signIn('c1');
+    state.signInForTest('c1');
     state.setTab(AppTab.record);
     final original = state.patient!;
     final other = state.patients.firstWhere((p) => p.id != original.id);
     await tester.pumpWidget(EHealthApp(state: state));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(state.i18n.t('methodPhotoGlu')));
+    await tester.tap(find.text(state.i18n.t('recSugar')));
     await tester.pumpAndSettle();
     state.selectPatient(other.id);
     await tester.pumpAndSettle();
@@ -178,45 +177,36 @@ void main() {
     expect(tester.widget<TextField>(find.byType(TextField).first).controller?.text, '118');
   });
 
-  testWidgets('doctor can filter patients and switch to a tablet layout', (tester) async {
+  testWidgets('doctor can filter patients, uses the same bottom bar as everyone, and gets a rail on a tablet', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
-    final state = AppState(persist: false, enableLiveApi: false);
+    final state = AppState(persist: false, enableLiveApi: false, initialData: makeSeed());
     await state.load();
     state.setSettings(state.settings.copyWith(lang: Lang.en));
-    state.signIn('d1');
+    state.signInForTest('d1');
     await tester.pumpWidget(EHealthApp(state: state));
     await tester.pumpAndSettle();
-    expect(find.text('Record'), findsNothing);
     final filter = find.textContaining('Needs attention (');
     await tester.tap(filter);
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(filter).style?.fontWeight, FontWeight.w600);
-    expect(find.text('Reports'), findsNothing);
-    await tester.tap(find.byIcon(Icons.menu));
-    await tester.pumpAndSettle();
-    expect(find.byType(Drawer), findsOneWidget);
-    expect(find.text('Record'), findsNothing);
+
+    // no side drawer: the bottom bar, with Reports and the round Record button
+    expect(find.byType(Drawer), findsNothing);
+    expect(find.byKey(const ValueKey('record-button')), findsOneWidget);
     await tester.tap(find.text('Reports'));
     await tester.pumpAndSettle();
     expect(state.tab, AppTab.reports);
-    expect(find.byType(Drawer), findsNothing);
-    await tester.tap(find.byIcon(Icons.menu));
-    await tester.pumpAndSettle();
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.byType(Drawer), findsNothing);
-    expect(state.tab, AppTab.reports);
-    await tester.tap(find.byIcon(Icons.menu));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Patients'));
+    await tester.binding.handlePopRoute(); // Back goes to Home first
     await tester.pumpAndSettle();
     expect(state.tab, AppTab.home);
     expect(tester.widget<Text>(filter).style?.fontWeight, FontWeight.w600);
+
     tester.view.physicalSize = const Size(960, 1100);
     await tester.pumpAndSettle();
     expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byKey(const ValueKey('record-button')), findsNothing); // the rail has its own Record item
     expect(tester.widget<Text>(filter).style?.fontWeight, FontWeight.w600);
   });
 
@@ -227,16 +217,14 @@ void main() {
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
 
-    final state = AppState(persist: false, enableLiveApi: false);
+    final state = AppState(persist: false, enableLiveApi: false, initialData: makeSeed());
     await state.load();
     await tester.pumpWidget(EHealthApp(state: state));
     await tester.pumpAndSettle();
 
     state.setSettings(state.settings.copyWith(lang: Lang.en));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Patient').hitTestable(), 300,
-        scrollable: find.byType(Scrollable).first);
-    await tester.tap(find.text('Patient'));
+    state.signInForTest('p1');
     await tester.pumpAndSettle();
 
     final periodReadings = inRange(state.readingsOf('p1'), lastNDays(30));
