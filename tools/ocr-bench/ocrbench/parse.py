@@ -24,6 +24,8 @@ GLUCOSE_MMOL = (round(GLUCOSE_MGDL[0] / MMOL_FACTOR, 1), round(GLUCOSE_MGDL[1] /
 LOW_CONF = 80.0
 # The main readout is the tallest text on the screen; smaller numbers (time, date) are ignored.
 TALL_RATIO = 0.55
+# Pulse on Omron/Microlife BP monitors is ~40-50% the height of SYS/DIA.
+BP_TALL_RATIO = 0.35
 
 
 @dataclass(frozen=True)
@@ -49,7 +51,7 @@ class Parsed:
 
 
 _NUM = re.compile(r"^\d{1,3}(?:[.,]\d)?$")
-_LOOKALIKE = str.maketrans({"O": "0", "o": "0", "D": "0", "Q": "0", "l": "1", "I": "1", "|": "1", "S": "5", "s": "5", "B": "8", "Z": "2"})
+_LOOKALIKE = str.maketrans({"O": "0", "o": "0", "D": "0", "Q": "0", "l": "1", "I": "1", "i": "1", "|": "1", "S": "5", "s": "5", "B": "8", "Z": "2"})
 _LABELS = {
     "systolic": re.compile(r"^sys\w*$", re.I),
     "diastolic": re.compile(r"^dia\w*$", re.I),
@@ -59,25 +61,27 @@ _MMOL = re.compile(r"mm[o0]l")
 _MGDL = re.compile(r"m\s*g\s*[/l]?\s*d\s*[l1i]?")
 
 
-def _number(text: str):
+def _number(text: str, strip_trailing: bool = False):
     """Return (value, corrected) or None. 'corrected' = a look-alike letter was swapped for a digit."""
     t = text.strip()
+    if strip_trailing:
+        t = re.sub(r"[.,:|]+$", "", t)
     if _NUM.match(t):
         return float(t.replace(",", ".")), False
-    if re.fullmatch(r"[0-9OoDQlI|SsBZ.,]{1,4}", t) and re.search(r"\d", t):
+    if re.fullmatch(r"[0-9OoDQlIi|SsBZ.,]{1,4}", t) and re.search(r"\d", t):
         fixed = t.translate(_LOOKALIKE)
         if _NUM.match(fixed):
             return float(fixed.replace(",", ".")), True
     return None
 
 
-def _tall_numbers(tokens):
+def _tall_numbers(tokens, ratio: float = TALL_RATIO, strip_trailing: bool = False):
     """Numeric tokens that are as tall as the main readout: list of (token, value, corrected)."""
-    found = [(t, *n) for t in tokens if (n := _number(t.text)) is not None]
+    found = [(t, *n) for t in tokens if (n := _number(t.text, strip_trailing=strip_trailing)) is not None]
     if not found:
         return []
     tallest = max(t.h for t, _, _ in found)
-    return [f for f in found if f[0].h >= TALL_RATIO * tallest]
+    return [f for f in found if f[0].h >= ratio * tallest]
 
 
 def _overlap(a: Token, b: Token) -> bool:
@@ -90,7 +94,7 @@ def _unsure(tok: Token, corrected: bool) -> bool:
 
 def parse_bp(tokens) -> Parsed:
     """Read SYS / DIA / PULSE. All three are needed; anything less is a fallback."""
-    nums = _tall_numbers(tokens)
+    nums = _tall_numbers(tokens, ratio=BP_TALL_RATIO, strip_trailing=True)
     assigned: dict[str, int] = {}
 
     for name, rx in _LABELS.items():
@@ -101,8 +105,9 @@ def parse_bp(tokens) -> Parsed:
         if rows:
             assigned[name] = min(rows, key=lambda i: abs(nums[i][0].cy - label.cy))
 
-    if len(assigned) < 3 and len(nums) == 3:  # labels missing or unreadable: top to bottom is SYS, DIA, PULSE
-        order = sorted(range(3), key=lambda i: nums[i][0].cy)
+    if len(assigned) < 3 and len(nums) >= 3:  # labels missing or misaligned: 3 tallest top to bottom
+        top3 = sorted(range(len(nums)), key=lambda i: -nums[i][0].h)[:3]
+        order = sorted(top3, key=lambda i: nums[i][0].cy)
         assigned = dict(zip(("systolic", "diastolic", "pulse"), order))
 
     out = Parsed()

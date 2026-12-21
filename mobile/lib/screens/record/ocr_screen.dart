@@ -25,12 +25,14 @@ import 'ocr/glucose_parser.dart';
 import 'ocr/image_crop.dart';
 import 'ocr/mlkit_reader.dart';
 import 'ocr/ocr_token.dart';
+import 'ocr/roi_crop_view.dart';
+import 'ocr/seven_seg_bp_reader.dart';
 import 'ocr/token_dump.dart';
 import 'reading_form_screen.dart';
 
 enum OcrDevice { bp, glucose }
 
-enum _Phase { intro, reading, failed }
+enum _Phase { intro, crop, reading, failed }
 
 class OcrScreen extends StatefulWidget {
   const OcrScreen({super.key, required this.device, required this.patientId});
@@ -44,12 +46,16 @@ class OcrScreen extends StatefulWidget {
 class _OcrScreenState extends State<OcrScreen> {
   _Phase _phase = _Phase.intro;
   String? _photo;
+  Rect _roi = const Rect.fromLTRB(0.2, 0.25, 0.8, 0.65);
+  int _quarterTurns = 0;
   bool _denied = false;
   Timer? _timer;
 
   /// Created on first real photo, so demo photos and widget tests never start ML Kit.
   MlkitReader? _reader;
   MlkitReader get _ml => _reader ??= MlkitReader();
+  SevenSegBpReader? _sevenSeg;
+  SevenSegBpReader get _bp7seg => _sevenSeg ??= SevenSegBpReader();
 
   /// OCR spike (#70), debug builds only.
   bool _benchRunning = false;
@@ -59,6 +65,7 @@ class _OcrScreenState extends State<OcrScreen> {
   void dispose() {
     _timer?.cancel();
     _reader?.close();
+    _sevenSeg?.close();
     super.dispose();
   }
 
@@ -72,76 +79,254 @@ class _OcrScreenState extends State<OcrScreen> {
     ));
   }
 
-  /// Reads [path] with ML Kit (center-cropped LCD first, then full frame) and parses with [parse].
-  Future<T?> _readWithCrop<T>(
+  /// Reads [path] with ML Kit (lazy fast path: raw → center crop → contrast-enhanced) and parses with [parse].
+  /// Keeps trying candidates if a result has low-confidence flags, returning the cleanest result + all seen tokens.
+  Future<({T? result, List<OcrToken> tokens, String? yoloPath})> _readWithCrop<T>(
     String path,
     T Function(List<OcrToken>) parse,
     bool Function(T) isFallback,
-    String label,
-  ) async {
+    bool Function(T) isClean,
+    String label, {
+    bool useCenterCrop = true,
+    bool keepMeterCrop = false,
+  }) async {
     setState(() {
-      _photo = path;
+      _photo = _photo ?? path;
       _phase = _Phase.reading;
     });
-    String? croppedPath;
+    final temps = <String>[];
+    String? keptCrop;
     try {
-      List<OcrToken> tokens = const [];
-      T? result;
-      croppedPath = await cropCenterToTemp(path);
-      if (croppedPath != null) {
-        tokens = await _ml.read(croppedPath);
-        result = parse(tokens);
+      final allTokens = <OcrToken>[];
+      List<OcrToken> bestTokens = const [];
+      String? tokenCropSource;
+      List<OcrToken> tokenCropList = const [];
+      T? bestResult;
+
+      Future<bool> tryImage(String img) async {
+        final tokens = await _ml.read(img);
+        allTokens.addAll(tokens);
+        if (keepMeterCrop && tokenCropSource == null && tokens.length >= 2 && _unitTokensOnly(tokens).isNotEmpty) {
+          tokenCropSource = img;
+          tokenCropList = tokens;
+        }
+        final parsed = parse(tokens);
+        final parsedOk = !isFallback(parsed);
+        final prev = bestResult;
+        final bestOk = prev != null && !isFallback(prev);
+        if (prev == null || (parsedOk && !bestOk) || (parsedOk && isClean(parsed) && !isClean(prev))) {
+          bestResult = parsed;
+          bestTokens = tokens;
+        }
+        return parsedOk && isClean(parsed);
       }
-      if (result == null || isFallback(result)) {
-        tokens = await _ml.read(path);
-        result = parse(tokens);
+
+      // 1. Raw image first (zero PNG encode overhead; fast path for clear photos).
+      var done = await tryImage(path);
+      // 2. Center crop (strips cluttered background).
+      String? centerPath;
+      if (!done && useCenterCrop) {
+        centerPath = await cropCenterToTemp(path);
+        if (centerPath != null) {
+          temps.add(centerPath);
+          done = await tryImage(centerPath);
+        }
+      }
+      // 3. Contrast-enhanced pass only if still not clean (helps dim/blue LCDs).
+      if (!done) {
+        final enhTarget = centerPath ?? path;
+        final enh = await enhanceForOcrToTemp(enhTarget);
+        if (enh != null) {
+          temps.add(enh);
+          await tryImage(enh);
+        }
+      }
+
+      if (keepMeterCrop && tokenCropSource != null && tokenCropList.length >= 2) {
+        final minX = tokenCropList.map((t) => t.x).reduce(math.min);
+        final minY = tokenCropList.map((t) => t.y).reduce(math.min);
+        final maxX = tokenCropList.map((t) => t.x + t.w).reduce(math.max);
+        final maxY = tokenCropList.map((t) => t.y + t.h).reduce(math.max);
+        final padX = (maxX - minX) * 0.10;
+        final padY = (maxY - minY) * 0.10;
+        keptCrop = await cropPixelRectToTemp(
+          tokenCropSource!,
+          Rect.fromLTRB(minX - padX, minY - padY, maxX + padX, maxY + padY),
+        );
       }
       if (kDebugMode) {
-        debugPrint('OCR $label $result from $tokens');
-        await TokenDump.add(path.split(RegExp(r'[/\\]')).last, tokens);
+        debugPrint('OCR $label $bestResult from $bestTokens');
+        await TokenDump.add(path.split(RegExp(r'[/\\]')).last, bestTokens);
       }
-      return result;
+      return (result: bestResult, tokens: allTokens, yoloPath: keptCrop);
     } catch (e) {
       if (kDebugMode) debugPrint('OCR $label failed: $e');
-      return null;
+      return (result: null, tokens: const <OcrToken>[], yoloPath: keptCrop);
     } finally {
-      if (croppedPath != null) {
+      for (final t in temps) {
         try {
-          await File(croppedPath).delete();
+          await File(t).delete();
         } catch (_) {}
       }
     }
   }
 
-  /// US-08: read a real glucose meter photo.
-  Future<void> _readGlucose(String path) async {
-    final result = await _readWithCrop<GlucoseResult>(
-      path,
-      parseGlucose,
-      (r) => r.fallback || r.mgdl == null,
-      'glucose',
-    );
-    if (!mounted) return;
-    final mgdl = result?.mgdl;
-    if (result == null || result.fallback || mgdl == null) {
-      setState(() => _phase = _Phase.failed); // US-09
-      return;
-    }
-    _goToForm(Prefill(glucose: mgdl, lowConfidence: result.lowConfidenceFields).withPhoto(path));
+  /// Extracts unit-only tokens (mg/dL, mmol/L) from ML Kit so 7-segment digits inherit the real meter unit.
+  List<OcrToken> _unitTokensOnly(List<OcrToken> tokens) {
+    final unitRe = RegExp(r'(mg\s*/?\s*d|mmol)', caseSensitive: false);
+    return tokens.where((t) => unitRe.hasMatch(t.text)).toList();
   }
 
-  /// US-07: read a real BP monitor photo.
-  Future<void> _readBp(String path) async {
-    final result = await _readWithCrop<BpResult>(
-      path,
-      parseBp,
-      (r) => r.fallback || r.systolic == null || r.diastolic == null || r.pulse == null,
-      'bp',
-    );
-    if (!mounted) return;
-    if (result == null || result.fallback || result.systolic == null || result.diastolic == null || result.pulse == null) {
-      setState(() => _phase = _Phase.failed); // US-09
+  /// Runs the full automatic offline pipeline for [path]:
+  /// 1) ML Kit across 0°, 90°, 270° (with YOLO/center crop + contrast enhancement).
+  /// 2) For glucose: if ML Kit misses or only gets a low-confidence reading, tries 7-seg TFLite on YOLO crop.
+  /// 3) For BP: falls back to offline 7-segment TFLite on 0° if ML Kit misses.
+  Future<void> _autoRead(String path) async {
+    setState(() {
+      _photo = path;
+      _quarterTurns = 0;
+      _phase = _Phase.reading;
+    });
+    GlucoseResult? bestFlaggedGlucose;
+    for (final turns in const [0, 1, 3]) {
+      String? rotPath;
+      try {
+        final target = turns == 0
+            ? path
+            : (rotPath = await cropRectToTemp(path, const Rect.fromLTRB(0, 0, 1, 1), quarterTurns: turns)) ?? path;
+        if (widget.device == OcrDevice.glucose) {
+          final res = await _readGlucoseCandidate(target, isAuto: true, allowSevenSeg: true);
+          if (!mounted) return;
+          if (res != null && !res.fallback && res.mgdl != null) {
+            if (res.lowConfidenceFields.isEmpty) {
+              _goToForm(Prefill(glucose: res.mgdl, lowConfidence: res.lowConfidenceFields).withPhoto(path));
+              return;
+            }
+            bestFlaggedGlucose ??= res;
+          }
+        } else {
+          final ok = await _tryReadBp(target, path, isAuto: true, allowSevenSeg: false);
+          if (ok || !mounted) return;
+        }
+      } finally {
+        if (rotPath != null) {
+          try {
+            await File(rotPath).delete();
+          } catch (_) {}
+        }
+      }
+    }
+    if (widget.device == OcrDevice.glucose && bestFlaggedGlucose != null && mounted) {
+      _goToForm(
+        Prefill(
+          glucose: bestFlaggedGlucose.mgdl,
+          lowConfidence: bestFlaggedGlucose.lowConfidenceFields,
+        ).withPhoto(path),
+      );
       return;
+    }
+    if (widget.device == OcrDevice.bp && mounted) {
+      if (await _tryReadBp(path, path, isAuto: true, allowSevenSeg: true, mlKitFirst: false)) return;
+    }
+    if (!mounted) return;
+    setState(() => _phase = _Phase.failed); // US-09 (offers Frame display / Type / Retake)
+  }
+
+  /// US-08: reads a glucose meter image with ML Kit and optional 7-segment TFLite fallback on YOLO/ROI crop.
+  Future<GlucoseResult?> _readGlucoseCandidate(
+    String ocrPath, {
+    required bool isAuto,
+    required bool allowSevenSeg,
+  }) async {
+    final read = await _readWithCrop<GlucoseResult>(
+      ocrPath,
+      parseGlucose,
+      (r) => r.fallback || r.mgdl == null,
+      (r) => r.lowConfidenceFields.isEmpty,
+      'glucose',
+      useCenterCrop: isAuto,
+      keepMeterCrop: isAuto && allowSevenSeg,
+    );
+    var result = read.result;
+    final yoloPath = read.yoloPath;
+    try {
+      final needsSevenSeg = result == null || result.fallback || result.mgdl == null || result.lowConfidenceFields.isNotEmpty;
+      // In auto mode only run 7-seg on a YOLO meter crop (never on raw cluttered backgrounds).
+      final segTarget = isAuto ? yoloPath : ocrPath;
+      if (allowSevenSeg && needsSevenSeg && segTarget != null) {
+        final segTokens = await _bp7seg.read(segTarget, singleValue: true);
+        if (segTokens.isNotEmpty) {
+          final combined = [...segTokens, ..._unitTokensOnly(read.tokens)];
+          final segResult = parseGlucose(combined);
+          if (kDebugMode) debugPrint('OCR glucose (7seg) $segResult from $combined');
+          if (!segResult.fallback && segResult.mgdl != null) {
+            final curInvalid = result == null || result.fallback || result.mgdl == null;
+            final segCleaner = segResult.lowConfidenceFields.length < (result?.lowConfidenceFields.length ?? 99);
+            if (curInvalid || segCleaner) {
+              result = segResult;
+            }
+          }
+        }
+      }
+      return result;
+    } finally {
+      if (yoloPath != null) {
+        try {
+          await File(yoloPath).delete();
+        } catch (_) {}
+      }
+    }
+  }
+
+  /// US-08: try reading a glucose meter image. Returns true if it navigated to the form.
+  Future<bool> _tryReadGlucose(
+    String ocrPath,
+    String originalPhoto, {
+    required bool isAuto,
+    required bool allowSevenSeg,
+  }) async {
+    final result = await _readGlucoseCandidate(ocrPath, isAuto: isAuto, allowSevenSeg: allowSevenSeg);
+    if (!mounted) return false;
+    final mgdl = result?.mgdl;
+    if (result == null || result.fallback || mgdl == null) return false;
+    _goToForm(Prefill(glucose: mgdl, lowConfidence: result.lowConfidenceFields).withPhoto(originalPhoto));
+    return true;
+  }
+
+  /// US-07: try reading a BP monitor image. Returns true if it navigated to the form.
+  Future<bool> _tryReadBp(
+    String ocrPath,
+    String originalPhoto, {
+    required bool isAuto,
+    required bool allowSevenSeg,
+    bool mlKitFirst = true,
+  }) async {
+    BpResult? result;
+    if (mlKitFirst) {
+      final read = await _readWithCrop<BpResult>(
+        ocrPath,
+        parseBp,
+        (r) => r.fallback || r.systolic == null || r.diastolic == null || r.pulse == null,
+        (r) => r.flagged.isEmpty,
+        'bp',
+        useCenterCrop: isAuto,
+      );
+      result = read.result;
+    }
+    if (allowSevenSeg &&
+        (result == null || result.fallback || result.systolic == null || result.diastolic == null || result.pulse == null)) {
+      final segTokens = await _bp7seg.read(ocrPath);
+      if (segTokens.isNotEmpty) {
+        final segResult = parseBp(segTokens);
+        if (kDebugMode) debugPrint('OCR bp (7seg) $segResult from $segTokens');
+        if (!segResult.fallback && segResult.systolic != null && segResult.diastolic != null && segResult.pulse != null) {
+          result = segResult;
+        }
+      }
+    }
+    if (!mounted) return false;
+    if (result == null || result.fallback || result.systolic == null || result.diastolic == null || result.pulse == null) {
+      return false;
     }
     _goToForm(
       Prefill(
@@ -149,8 +334,30 @@ class _OcrScreenState extends State<OcrScreen> {
         diastolic: result.diastolic,
         pulse: result.pulse,
         lowConfidence: result.flagged,
-      ).withPhoto(path),
+      ).withPhoto(originalPhoto),
     );
+    return true;
+  }
+
+  Future<void> _confirmRoi() async {
+    final photo = _photo;
+    if (photo == null) return;
+    setState(() => _phase = _Phase.reading);
+    String? roiPath;
+    try {
+      roiPath = await cropRectToTemp(photo, _roi, quarterTurns: _quarterTurns);
+      final target = roiPath ?? photo;
+      final ok = widget.device == OcrDevice.glucose
+          ? await _tryReadGlucose(target, photo, isAuto: false, allowSevenSeg: true)
+          : await _tryReadBp(target, photo, isAuto: false, allowSevenSeg: true);
+      if (!ok && mounted) setState(() => _phase = _Phase.failed);
+    } finally {
+      if (roiPath != null) {
+        try {
+          await File(roiPath).delete();
+        } catch (_) {}
+      }
+    }
   }
 
   /// OCR spike (#70): read many glucose photos and share the ML Kit tokens
@@ -217,21 +424,20 @@ class _OcrScreenState extends State<OcrScreen> {
     });
   }
 
-  Future<void> _openCamera() async {
+  Future<void> _pickPhoto(ImageSource source) async {
     XFile? file;
     try {
       // High quality so thin 7-segment LCD digits survive JPEG compression.
-      file = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 90);
+      file = await ImagePicker().pickImage(source: source, imageQuality: 90);
     } catch (_) {
       setState(() => _denied = true);
       return;
     }
     if (file == null || !mounted) return;
-    if (widget.device == OcrDevice.glucose) {
-      await _readGlucose(file.path);
-    } else {
-      await _readBp(file.path);
-    }
+    _roi = widget.device == OcrDevice.glucose
+        ? const Rect.fromLTRB(0.20, 0.25, 0.80, 0.65)
+        : const Rect.fromLTRB(0.20, 0.15, 0.80, 0.85);
+    await _autoRead(file.path);
   }
 
   void _typeInstead() {
@@ -256,6 +462,39 @@ class _OcrScreenState extends State<OcrScreen> {
     final title = widget.device == OcrDevice.bp ? t('ocrTitleBp') : t('ocrTitleGlu');
     final photo = _photo;
 
+    if (_phase == _Phase.crop && photo != null) {
+      return StackPage(
+        title: t('ocrCropTitle'),
+        child: AppScreen(
+          footer: [
+            AppButton(icon: Mdi.cropFree, label: t('ocrReadNow'), onPressed: _confirmRoi),
+            AppButton(
+              variant: BtnVariant.secondary,
+              icon: Mdi.phoneRotatePortrait,
+              label: t('ocrRotate'),
+              onPressed: () => setState(() => _quarterTurns = (_quarterTurns + 1) % 4),
+            ),
+            AppButton(
+              variant: BtnVariant.secondary,
+              icon: Mdi.cameraRetakeOutline,
+              label: t('retakePhoto'),
+              onPressed: () => setState(() => _phase = _Phase.intro),
+            ),
+          ],
+          children: [
+            ...identity,
+            RoiCropView(
+              imagePath: photo,
+              initialRect: _roi,
+              quarterTurns: _quarterTurns,
+              onChanged: (r) => _roi = r,
+            ),
+            AppText(t('ocrCropHint'), variant: TextVariant.caption, color: C.textMuted),
+          ],
+        ),
+      );
+    }
+
     if (_phase == _Phase.reading && photo != null) {
       return StackPage(
         title: title,
@@ -277,6 +516,13 @@ class _OcrScreenState extends State<OcrScreen> {
         child: AppScreen(
           footer: [
             AppButton(icon: Mdi.keyboardOutline, label: t('typeInstead'), onPressed: _typeInstead),
+            if (!photo.startsWith('demo:'))
+              AppButton(
+                variant: BtnVariant.secondary,
+                icon: Mdi.cropFree,
+                label: t('ocrCropTitle'),
+                onPressed: () => setState(() => _phase = _Phase.crop),
+              ),
             AppButton(
               variant: BtnVariant.secondary,
               icon: Mdi.cameraRetakeOutline,
@@ -306,7 +552,13 @@ class _OcrScreenState extends State<OcrScreen> {
       title: title,
       child: AppScreen(
         footer: [
-          AppButton(icon: Mdi.camera, label: t('openCamera'), onPressed: _openCamera),
+          AppButton(icon: Mdi.camera, label: t('openCamera'), onPressed: () => _pickPhoto(ImageSource.camera)),
+          AppButton(
+            variant: BtnVariant.secondary,
+            icon: Mdi.imageOutline,
+            label: t('chooseGallery'),
+            onPressed: () => _pickPhoto(ImageSource.gallery),
+          ),
           AppButton(variant: BtnVariant.secondary, icon: Mdi.keyboardOutline, label: t('typeInstead'), onPressed: _typeInstead),
         ],
         children: [

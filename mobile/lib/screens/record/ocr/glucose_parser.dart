@@ -53,11 +53,11 @@ class GlucoseResult {
 }
 
 final _num = RegExp(r'^\d{1,3}(?:[.,]\d)?$');
-final _lookalikeChars = RegExp(r'^[0-9OoDQlI|SsBZ.,]{1,4}$');
+final _lookalikeChars = RegExp(r'^[0-9OoDQlIi|SsBZ.,]{1,4}$');
 final _hasDigit = RegExp(r'\d');
 const _lookalike = {
   'O': '0', 'o': '0', 'D': '0', 'Q': '0', //
-  'l': '1', 'I': '1', '|': '1',
+  'l': '1', 'I': '1', 'i': '1', '|': '1',
   'S': '5', 's': '5', 'B': '8', 'Z': '2',
 };
 final _mmol = RegExp(r'mm[o0]l');
