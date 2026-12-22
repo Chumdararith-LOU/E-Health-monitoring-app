@@ -70,6 +70,19 @@ void main() {
       expect(cleaned.map((b) => b.x).toList(), [82, 102, 122]);
     });
 
+    test('merges vertically split 7-segment digit 7 without merging rows', () {
+      const boxes = [
+        DigitBox(110, 30, 26, 55), // SYS digit (full height, only 8px above DIA)
+        DigitBox(110, 93, 24, 24), // top hook of DIA "7"
+        DigitBox(126, 122, 8, 22), // bottom bar of DIA "7" (5px gap)
+      ];
+      final merged = mergeVerticalFragments(boxes, imageHeight: 240, maxH: 115);
+      expect(merged.length, 2);
+      expect(merged[0].h, 55);
+      expect(merged[1].y, 93);
+      expect(merged[1].h, 51);
+    });
+
     test('identifies narrow 7-segment digit 1', () {
       expect(isNarrowOne(const DigitBox(60, 20, 10, 44)), isTrue);
       expect(isNarrowOne(const DigitBox(82, 20, 24, 44)), isFalse);

@@ -166,9 +166,10 @@ class SevenSegBpReader {
 
   List<DigitBox> _connectedDigitBoxes(Uint8List mask, int w, int h, {bool singleValue = false}) {
     final vis = Uint8List(w * h);
-    final boxes = <DigitBox>[];
+    final raw = <DigitBox>[];
     final q = Queue<int>();
     final minH = h * (singleValue ? 0.14 : 0.10);
+    final fragMinH = h * 0.05;
     final maxH = h * (singleValue ? 0.90 : 0.48);
     for (var y = 0; y < h; y++) {
       for (var x = 0; x < w; x++) {
@@ -218,16 +219,23 @@ class SevenSegBpReader {
         final bh = maxY - minY + 1;
         final aspect = bw / bh;
         final notBorder = singleValue ? (bw < w * 0.65 && bh < h * 0.95) : (minX > 1 && maxX < w - 2);
-        if (bh >= minH && bh <= maxH && notBorder) {
-          if (aspect >= 0.12 && aspect <= 0.95) {
-            boxes.add(DigitBox(minX, minY, bw, bh));
-          } else if (aspect > 0.95 && aspect <= 1.85) {
-            // Two touching digits (e.g. "85" or "97"): split horizontally into two boxes.
-            final half = bw ~/ 2;
-            boxes.add(DigitBox(minX, minY, half, bh));
-            boxes.add(DigitBox(minX + half, minY, bw - half, bh));
-          }
+        if (bh >= fragMinH && bh <= maxH && notBorder && aspect >= 0.12 && aspect <= 1.85) {
+          raw.add(DigitBox(minX, minY, bw, bh));
         }
+      }
+    }
+    final merged = mergeVerticalFragments(raw, imageHeight: h, maxH: maxH);
+    final boxes = <DigitBox>[];
+    for (final b in merged) {
+      if (b.h < minH || b.h > maxH) continue;
+      final aspect = b.w / b.h;
+      if (aspect >= 0.12 && aspect <= 0.95) {
+        boxes.add(b);
+      } else if (aspect > 0.95 && aspect <= 1.85) {
+        // Two touching digits (e.g. "85" or "97"): split horizontally into two boxes.
+        final half = b.w ~/ 2;
+        boxes.add(DigitBox(b.x, b.y, half, b.h));
+        boxes.add(DigitBox(b.x + half, b.y, b.w - half, b.h));
       }
     }
     return boxes;
@@ -272,6 +280,45 @@ class DigitBox {
   const DigitBox(this.x, this.y, this.w, this.h);
   final int x, y, w, h;
   double get cy => y + h / 2.0;
+}
+
+/// Reconnects vertically split 7-segment digits (e.g. "7" whose top hook and bottom bar
+/// separated across a 4–6px gap) without merging separate rows.
+List<DigitBox> mergeVerticalFragments(List<DigitBox> boxes, {required int imageHeight, required double maxH}) {
+  final list = [...boxes]..sort((a, b) => a.y.compareTo(b.y));
+  final maxGap = imageHeight * 0.055;
+  final fragCap = imageHeight * 0.18;
+  var changed = true;
+  while (changed) {
+    changed = false;
+    outer:
+    for (var i = 0; i < list.length; i++) {
+      final a = list[i];
+      for (var j = i + 1; j < list.length; j++) {
+        final b = list[j];
+        final gap = b.y - (a.y + a.h);
+        if (gap > maxGap) break;
+        if (gap < -2) continue;
+        // Both pieces must be partial fragments so a full-height digit never absorbs a fragment from another row.
+        if (a.h > fragCap || b.h > fragCap) continue;
+        final overlapX = math.min(a.x + a.w, b.x + b.w) - math.max(a.x, b.x);
+        if (overlapX < 0.45 * math.min(a.w, b.w)) continue;
+        final nx = math.min(a.x, b.x);
+        final ny = math.min(a.y, b.y);
+        final nr = math.max(a.x + a.w, b.x + b.w);
+        final nb = math.max(a.y + a.h, b.y + b.h);
+        final nw = nr - nx;
+        final nh = nb - ny;
+        if (nh <= maxH && (nw / nh) <= 0.95) {
+          list[i] = DigitBox(nx, ny, nw, nh);
+          list.removeAt(j);
+          changed = true;
+          break outer;
+        }
+      }
+    }
+  }
+  return list;
 }
 
 /// On 7-segment LCDs, only digit "1" is narrower than 0.34 * height.
