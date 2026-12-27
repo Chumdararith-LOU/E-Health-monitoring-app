@@ -4,6 +4,7 @@ import { useApp } from '../store/AppStore';
 import { Icon } from '../ui/Icon';
 import { Banner, Button, Field, Segmented } from '../ui/Kit';
 import { accountErrorText, apiLogin, userFromDto } from './accountsApi';
+import { GetAppPanel } from './GetAppPanel';
 import { ResetPasswordPanel } from './ResetPasswordPanel';
 
 export function SignInPage() {
@@ -14,7 +15,7 @@ export function SignInPage() {
   const [show, setShow] = useState(false);
   const [err, setErr] = useState<{ id?: string; pw?: string; form?: string }>({});
   const [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState<'signin' | 'reset'>('signin');
+  const [mode, setMode] = useState<'signin' | 'reset' | 'app'>('signin');
   const [resetDone, setResetDone] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
@@ -33,7 +34,7 @@ export function SignInPage() {
       });
       // the web portal is for doctors and admins; everyone else uses the mobile app
       const portalUser = user.role === 'admin' || user.role === 'doctor';
-      if (!portalUser) setErr({ form: t('errMobileOnly') });
+      if (!portalUser) setMode('app'); // nobody is signed in: they are sent to the mobile app
       else dispatch({ type: 'signInApi', user: userFromDto(user), token });
     } catch (error) {
       setErr({ form: accountErrorText(i18n, error) });
@@ -71,6 +72,7 @@ export function SignInPage() {
               }}
             />
           ) : null}
+          {mode === 'app' ? <GetAppPanel onBack={() => setMode('signin')} /> : null}
           {mode === 'signin' ? (
             <>
               <section className="stack">
@@ -128,6 +130,9 @@ export function SignInPage() {
                   </Button>
                   <Button variant="ghost" block onClick={() => setMode('reset')}>
                     {t('acctForgot')}
+                  </Button>
+                  <Button variant="ghost" block icon="phone" onClick={() => setMode('app')}>
+                    {t('appPatient')}
                   </Button>
                 </form>
               </section>
