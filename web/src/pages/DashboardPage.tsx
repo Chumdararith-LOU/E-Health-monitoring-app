@@ -7,6 +7,7 @@ import { useApp } from '../store/AppStore';
 import { Sparkline } from '../ui/Charts';
 import { Icon } from '../ui/Icon';
 import { Badge, Banner, Card, Chip, Empty, PageHeader, StatusBadge, Value } from '../ui/Kit';
+import { summaryFromOverview } from './overview';
 
 type Filter = 'all' | 'attention' | 'notToday';
 type SortKey = 'attention' | 'name' | 'latest';
@@ -20,7 +21,7 @@ export interface PatientListState {
 
 /** FR-12 / US-12: linked patients with latest reading, 7-day average and flags; patients who need attention first. */
 export function DashboardPage() {
-  const { i18n, patients, readingsOf } = useApp();
+  const { i18n, patients, readingsOf, overview } = useApp();
   const { t } = i18n;
   const nav = useNavigate();
   // Keep patient searches in the signed-in shell, out of URLs and persistent storage.
@@ -37,11 +38,14 @@ export function DashboardPage() {
     () =>
       patients.map((p) => {
         const rs = readingsOf(p.id);
-        const s = summarize(rs);
         const two = inRange(rs, lastNDays(14)).slice().reverse();
-        return { p, s, today: rs.find((r) => isSameDay(r.takenAt, new Date())), trend: two.map((r) => r.systolic).filter((v): v is number => v != null) };
+        const trend = two.map((r) => r.systolic).filter((v): v is number => v != null);
+        // Signed in to the API: the server's numbers. Otherwise worked out from the demo readings.
+        const o = overview?.find((x) => x.person.id === p.id);
+        if (o) return { p, s: summaryFromOverview(o), today: o.recordedToday, trend };
+        return { p, s: summarize(rs), today: rs.some((r) => isSameDay(r.takenAt, new Date())), trend };
       }),
-    [patients, readingsOf],
+    [patients, readingsOf, overview],
   );
 
   const counts = {
