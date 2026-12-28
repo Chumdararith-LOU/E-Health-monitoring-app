@@ -360,9 +360,8 @@ class _OcrScreenState extends State<OcrScreen> {
     }
   }
 
-  /// OCR spike (#70): read many glucose photos and share the ML Kit tokens
-  /// for `bench.py from-tokens`. Pick the photos from the gallery; their file
-  /// names must match the `photo` column of truth.csv (glu_01.jpg …).
+  /// OCR benchmark (#70 / US-07): read many photos and share the OCR tokens
+  /// for `bench.py from-tokens`. Uses ML Kit + offline 7-segment TFLite fallback for BP.
   Future<void> _runBench() async {
     final files = await ImagePicker().pickMultiImage();
     if (files.isEmpty || !mounted) return;
@@ -373,7 +372,12 @@ class _OcrScreenState extends State<OcrScreen> {
     await TokenDump.clear();
     for (final f in files) {
       try {
-        await TokenDump.add(f.name, await _ml.read(f.path));
+        var tokens = await _ml.read(f.path);
+        if (widget.device == OcrDevice.bp && parseBp(tokens).fallback) {
+          final seg = await _bp7seg.read(f.path);
+          if (seg.isNotEmpty) tokens = seg;
+        }
+        await TokenDump.add(f.name, tokens);
       } catch (e) {
         debugPrint('OCR bench: ${f.name} failed: $e');
         await TokenDump.add(f.name, const []);
