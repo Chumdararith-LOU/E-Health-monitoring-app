@@ -6,7 +6,6 @@ import {
   apiCreateField,
   apiCreateReading,
   apiDeleteReading,
-  apiDevLogin,
   apiListFields,
   apiListPatientReadings,
   apiUpdateField,
@@ -15,6 +14,8 @@ import {
   readingFromDto,
   readingToValues,
 } from '../lib/api';
+import type { OverviewPersonDto } from '@ehealth/types';
+import { apiOverview, patientFromOverview } from '../pages/overview';
 
 /**
  * Browser store with live API sync when signed in with a JWT token.
@@ -29,13 +30,14 @@ interface State {
   settings: Settings;
   userId: string | null;
   token: string | null;
+  /** who shares with me and how they are doing, from GET /overview (only when signed in to the API) */
+  overview: OverviewPersonDto[] | null;
 }
 
 const DEFAULT_SETTINGS: Settings = { lang: 'km', numerals: 'western', textScale: 1 };
 
 type Action =
-  | { type: 'signIn'; userId: string }
-  | { type: 'setToken'; userId: string; token: string | null }
+  | { type: 'setOverview'; people: OverviewPersonDto[] }
   | { type: 'signInApi'; user: User; token: string } // real sign-in: adds the user if the browser does not know them yet
   | { type: 'signOut' }
   | { type: 'settings'; patch: Partial<Settings> }
@@ -55,19 +57,18 @@ type Action =
 function reducer(s: State, a: Action): State {
   const d = s.data;
   switch (a.type) {
-    case 'signIn':
-      return { ...s, userId: a.userId, token: null };
-    case 'setToken':
-      return s.userId === a.userId ? { ...s, token: a.token } : s;
+    case 'setOverview':
+      return { ...s, overview: a.people };
     case 'signInApi':
       return {
         ...s,
         data: d.users.some((u) => u.id === a.user.id) ? d : { ...d, users: [...d.users, a.user] },
         userId: a.user.id,
         token: a.token,
+        overview: null,
       };
     case 'signOut':
-      return { ...s, userId: null, token: null };
+      return { ...s, userId: null, token: null, overview: null };
     case 'settings':
       return { ...s, settings: { ...s.settings, ...a.patch } };
     case 'upsertReading':
@@ -128,14 +129,15 @@ function load(): State {
           settings: { ...DEFAULT_SETTINGS, ...saved.settings },
           userId: saved.userId ?? null,
           token: typeof saved.token === 'string' ? saved.token : null,
+          overview: Array.isArray(saved.overview) ? saved.overview : null,
         };
       }
-      return { data: makeSeed(), settings: { ...DEFAULT_SETTINGS, ...saved.settings }, userId: null, token: null };
+      return { data: makeSeed(), settings: { ...DEFAULT_SETTINGS, ...saved.settings }, userId: null, token: null, overview: null };
     }
   } catch {
     /* storage blocked or corrupted → start from demo data */
   }
-  return { data: makeSeed(), settings: DEFAULT_SETTINGS, userId: null, token: null };
+  return { data: makeSeed(), settings: DEFAULT_SETTINGS, userId: null, token: null, overview: null };
 }
 
 export const newId = (p: string) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -148,10 +150,11 @@ interface Ctx {
   /** patients this user may see: linked (doctor) or all (admin, support only) */
   patients: User[];
   userById: (id: string) => User | undefined;
+  /** the server's answer for each patient (latest, averages, flags); null when not signed in to the API */
+  overview: OverviewPersonDto[] | null;
   canView: (patientId: string) => boolean;
   readingsOf: (patientId: string) => Reading[]; // newest first
   dispatch: React.Dispatch<Action>;
-  signIn: (id: string) => void;
   signOut: () => void;
   setSettings: (p: Partial<Settings>) => void;
 }
@@ -181,15 +184,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [state.settings.lang, state.settings.textScale]);
 
   const i18n = useMemo(() => makeI18n(state.settings.lang, state.settings.numerals), [state.settings.lang, state.settings.numerals]);
-  const userById = useCallback((id: string) => state.data.users.find((u) => u.id === id), [state.data.users]);
+  // Signed in to the API: the people who share with me are the server's answer, not the demo links.
+  const live = state.token ? state.overview : null;
+  const livePatients = useMemo(() => (live ? live.filter((o) => !o.isMe).map(patientFromOverview) : null), [live]);
+  const userById = useCallback(
+    (id: string) => state.data.users.find((u) => u.id === id) ?? livePatients?.find((u) => u.id === id),
+    [state.data.users, livePatients],
+  );
   const user = state.userId ? userById(state.userId) ?? null : null;
 
   const patients = useMemo(() => {
     if (!user) return [];
+    if (livePatients) return livePatients;
     if (user.role === 'admin') return state.data.users.filter((u) => u.role === 'patient');
     const ids = new Set(state.data.links.filter((l) => l.userId === user.id && l.status === 'active').map((l) => l.patientId));
     return state.data.users.filter((u) => ids.has(u.id) && u.role === 'patient');
-  }, [user, state.data.links, state.data.users]);
+  }, [user, livePatients, state.data.links, state.data.users]);
 
   const canView = useCallback((pid: string) => patients.some((p) => p.id === pid), [patients]);
   const readingsOf = useCallback(
@@ -197,6 +207,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       canView(pid) ? state.data.readings.filter((r) => r.patientId === pid).sort((a, b) => b.takenAt.localeCompare(a.takenAt)) : [],
     [state.data.readings, canView],
   );
+
+  // Ask the server who I can see and how they are doing. Keeps the last answer when offline.
+  useEffect(() => {
+    const token = state.token;
+    if (!token) return;
+    const ctrl = new AbortController();
+    const load = () =>
+      void apiOverview(token, ctrl.signal)
+        .then(({ people }) => rawDispatch({ type: 'setOverview', people }))
+        .catch(() => {
+          // offline: the list keeps what it had
+        });
+    load();
+    const timer = setInterval(load, 60_000);
+    return () => {
+      ctrl.abort();
+      clearInterval(timer);
+    };
+  }, [state.token]);
 
   // Hydrate custom fields and patient readings from the live API whenever a JWT token is active.
   const patientIdsKey = patients.map((p) => p.id).join(',');
@@ -289,23 +318,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [state.token, state.data.readings, state.data.fields],
   );
 
-  const signIn = useCallback(
-    (id: string) => {
-      rawDispatch({ type: 'signIn', userId: id });
-      const target = state.data.users.find((u) => u.id === id);
-      if (target && (target.role === 'doctor' || target.role === 'admin')) {
-        void apiDevLogin(target.role)
-          .then(({ token }) => {
-            rawDispatch({ type: 'setToken', userId: id, token });
-          })
-          .catch(() => {
-            // API not running — standalone demo mode continues without a token.
-          });
-      }
-    },
-    [state.data.users],
-  );
-
   const value: Ctx = {
     state,
     i18n,
@@ -313,10 +325,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     token: state.token,
     patients,
     userById,
+    overview: live,
     canView,
     readingsOf,
     dispatch,
-    signIn,
     signOut: () => rawDispatch({ type: 'signOut' }),
     setSettings: (patch) => rawDispatch({ type: 'settings', patch }),
   };

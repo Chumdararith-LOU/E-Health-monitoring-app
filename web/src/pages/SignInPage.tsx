@@ -1,32 +1,22 @@
 import { useState } from 'react';
-import { DEMO_LOGINS } from '../data/seed';
 import { fromKhmerDigits } from '../i18n';
 import { useApp } from '../store/AppStore';
 import { Icon } from '../ui/Icon';
-import { Avatar, Banner, Button, Field, Segmented } from '../ui/Kit';
-import { accountErrorText, apiLogin, isOffline, userFromDto } from './accountsApi';
+import { Banner, Button, Field, Segmented } from '../ui/Kit';
+import { accountErrorText, apiLogin, userFromDto } from './accountsApi';
+import { GetAppPanel } from './GetAppPanel';
 import { ResetPasswordPanel } from './ResetPasswordPanel';
 
 export function SignInPage() {
-  const { i18n, state, dispatch, setSettings, signIn, userById } = useApp();
+  const { i18n, state, dispatch, setSettings } = useApp();
   const { t } = i18n;
   const [id, setId] = useState('');
   const [pw, setPw] = useState('');
   const [show, setShow] = useState(false);
   const [err, setErr] = useState<{ id?: string; pw?: string; form?: string }>({});
   const [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState<'signin' | 'reset'>('signin');
+  const [mode, setMode] = useState<'signin' | 'reset' | 'app'>('signin');
   const [resetDone, setResetDone] = useState(false);
-
-  // Without the API (not running) the page falls back to the local demo accounts.
-  const signInLocally = () => {
-    const norm = (v: string) => fromKhmerDigits(v).toLowerCase().replace(/[\s-]/g, '');
-    const u = state.data.users.find((x) => norm(x.phone) === norm(id));
-    if (!u) return { form: t('errNoAccount') };
-    if (u.role !== 'doctor' && u.role !== 'admin') return { form: t('errMobileOnly') };
-    signIn(u.id);
-    return {};
-  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,12 +32,12 @@ export function SignInPage() {
         identifier: fromKhmerDigits(id.trim()),
         password: pw,
       });
-      // the web portal is for doctors and admins; the demo data still knows older doctor accounts
-      const portalUser = user.role === 'admin' || user.role === 'doctor' || userById(user.id)?.role === 'doctor';
-      if (!portalUser) setErr({ form: t('errMobileOnly') });
+      // the web portal is for doctors and admins; everyone else uses the mobile app
+      const portalUser = user.role === 'admin' || user.role === 'doctor';
+      if (!portalUser) setMode('app'); // nobody is signed in: they are sent to the mobile app
       else dispatch({ type: 'signInApi', user: userFromDto(user), token });
     } catch (error) {
-      setErr(isOffline(error) ? signInLocally() : { form: accountErrorText(i18n, error) });
+      setErr({ form: accountErrorText(i18n, error) });
     } finally {
       setBusy(false);
     }
@@ -82,6 +72,7 @@ export function SignInPage() {
               }}
             />
           ) : null}
+          {mode === 'app' ? <GetAppPanel onBack={() => setMode('signin')} /> : null}
           {mode === 'signin' ? (
             <>
               <section className="stack">
@@ -140,37 +131,12 @@ export function SignInPage() {
                   <Button variant="ghost" block onClick={() => setMode('reset')}>
                     {t('acctForgot')}
                   </Button>
+                  <Button variant="ghost" block icon="phone" onClick={() => setMode('app')}>
+                    {t('appPatient')}
+                  </Button>
                 </form>
               </section>
 
-              <section className="demo-accounts" aria-labelledby="demo-h">
-                <h2 id="demo-h">
-                  {t('demoAccounts')}
-                </h2>
-                <p className="small muted">{t('demoHint')}</p>
-                {DEMO_LOGINS.map((d) => {
-                  const u = userById(d.userId);
-                  return (
-                    <button
-                      key={d.userId}
-                      type="button"
-                      className="account-btn"
-                      onClick={() => signIn(d.userId)}
-                    >
-                      <Avatar name={i18n.name(u)} />
-                      <span className="grow">
-                        <strong>{i18n.name(u)}</strong>
-                        <br />
-                        <span className="small muted">
-                          {i18n.role(d.role)} · {u?.phone}
-                        </span>
-                      </span>
-                      <Icon name="chevronRight" />
-                    </button>
-                  );
-                })}
-                <p className="small muted">{t('aboutDemoBody')}</p>
-              </section>
             </>
           ) : null}
         </div>

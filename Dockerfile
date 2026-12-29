@@ -24,6 +24,9 @@ COPY web web
 
 ARG VITE_API_URL=/api/v1
 ENV VITE_API_URL=$VITE_API_URL
+# where patients download the app (optional; the button is hidden when empty)
+ARG VITE_APP_DOWNLOAD_URL=
+ENV VITE_APP_DOWNLOAD_URL=$VITE_APP_DOWNLOAD_URL
 RUN pnpm --filter @ehealth/api build && pnpm --filter @ehealth/web build
 
 # Prune devDependencies for a smaller runtime image
