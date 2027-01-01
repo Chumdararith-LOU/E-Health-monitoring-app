@@ -18,7 +18,8 @@ const Map<String, String> readingsKm = {
   'formNew': 'លទ្ធផលថ្មី',
   'formEdit': 'កែប្រែលទ្ធផល',
   'formFromPhoto': 'ពិនិត្យលេខ',
-  'formFromPhotoHint': 'លេខត្រូវបានអានពីរូបថត។ សូមផ្ទៀងផ្ទាត់លេខនីមួយៗជាមួយអេក្រង់ឧបករណ៍ មុនរក្សាទុក។',
+  'formFromPhotoHint':
+      'លេខត្រូវបានអានពីរូបថត។ សូមផ្ទៀងផ្ទាត់លេខនីមួយៗជាមួយអេក្រង់ឧបករណ៍ មុនរក្សាទុក។',
   'checkThis': 'សូមពិនិត្យលេខនេះ',
   'takenOn': 'ពេលវាស់',
   'extraFields': 'ការវាស់ផ្សេងទៀត',
@@ -29,7 +30,8 @@ const Map<String, String> readingsKm = {
   'errSysDia': 'សម្ពាធខាងលើ ត្រូវតែធំជាងសម្ពាធខាងក្រោម។',
   'errEmpty': 'សូមបញ្ចូលសម្ពាធឈាម ឬជាតិស្ករក្នុងឈាម។',
   'errFixBelow': 'សូមកែប្រអប់ដែលបានសម្គាល់។',
-  'outsideNormal': 'ក្រៅកម្រិតធម្មតា ({min}–{max})។ វានឹងត្រូវបានសម្គាល់ឲ្យវេជ្ជបណ្ឌិតឃើញ។',
+  'outsideNormal':
+      'ក្រៅកម្រិតធម្មតា ({min}–{max})។ វានឹងត្រូវបានសម្គាល់ឲ្យវេជ្ជបណ្ឌិតឃើញ។',
   'saveReading': 'រក្សាទុកលទ្ធផល',
   'saved': 'បានរក្សាទុកលទ្ធផល',
   'updated': 'បានកែប្រែលទ្ធផល',
@@ -38,7 +40,8 @@ const Map<String, String> readingsKm = {
   'unitMmol': 'mmol/L',
   'glucoseUnit': 'ឯកតានៅលើឧបករណ៍',
   'dupTitle': 'ព្រឹកនេះបានកត់ត្រារួចហើយ',
-  'dupBody': 'មានលទ្ធផលម៉ោង {time} ថ្ងៃនេះរួចហើយ។ តើអ្នកចង់ជំនួសវា ឬរក្សាទុកទាំងពីរ?',
+  'dupBody':
+      'មានលទ្ធផលម៉ោង {time} ថ្ងៃនេះរួចហើយ។ តើអ្នកចង់ជំនួសវា ឬរក្សាទុកទាំងពីរ?',
   'dupReplace': 'ជំនួស',
   'dupKeepBoth': 'រក្សាទាំងពីរ',
   'discardTitle': 'បោះបង់លទ្ធផលនេះ?',
@@ -67,7 +70,8 @@ const Map<String, String> readingsKm = {
   // morning reminder (US-17)
   'reminder': 'ការរំលឹកពេលព្រឹក',
   'reminderTime': 'ម៉ោងរំលឹក',
-  'reminderHint': 'សាកល្បង៖ ម៉ោងត្រូវបានរក្សាទុក ប៉ុន្តែមិនទាន់ផ្ញើការជូនដំណឹងទេ។',
+  'reminderHint':
+      'ការជូនដំណឹងនឹងមកដល់នៅម៉ោងដែលអ្នកជ្រើសរើស ប្រសិនបើមិនទាន់កត់ត្រាលទ្ធផលថ្ងៃនេះ។',
   'earlier': 'មុន',
   'later': 'ក្រោយ',
 };
@@ -82,14 +86,16 @@ const Map<String, String> readingsEn = {
   'methodPhotoGluHint': 'Fills in blood sugar for you',
   'methodManual': 'Type the numbers',
   'methodManualHint': 'Enter the numbers yourself',
-  'recordTip': 'Tip: sit quietly for 5 minutes before measuring blood pressure.',
+  'recordTip':
+      'Tip: sit quietly for 5 minutes before measuring blood pressure.',
   'cannotRecord': 'Your role cannot record readings.',
 
   // form
   'formNew': 'New reading',
   'formEdit': 'Edit reading',
   'formFromPhoto': 'Check the numbers',
-  'formFromPhotoHint': 'Numbers were read from the photo. Check each one against the device screen before saving.',
+  'formFromPhotoHint':
+      'Numbers were read from the photo. Check each one against the device screen before saving.',
   'checkThis': 'Please check this number',
   'takenOn': 'Measured',
   'extraFields': 'Other measurements',
@@ -100,7 +106,8 @@ const Map<String, String> readingsEn = {
   'errSysDia': 'Systolic (top) must be higher than diastolic (bottom).',
   'errEmpty': 'Enter blood pressure or blood sugar.',
   'errFixBelow': 'Please fix the highlighted fields.',
-  'outsideNormal': 'Outside the normal range ({min}–{max}). It will be flagged for your doctor.',
+  'outsideNormal':
+      'Outside the normal range ({min}–{max}). It will be flagged for your doctor.',
   'saveReading': 'Save reading',
   'saved': 'Reading saved',
   'updated': 'Reading updated',
@@ -109,7 +116,8 @@ const Map<String, String> readingsEn = {
   'unitMmol': 'mmol/L',
   'glucoseUnit': 'Unit on your meter',
   'dupTitle': 'Already recorded this morning',
-  'dupBody': 'There is a reading from {time} today. Do you want to replace it, or keep both?',
+  'dupBody':
+      'There is a reading from {time} today. Do you want to replace it, or keep both?',
   'dupReplace': 'Replace it',
   'dupKeepBoth': 'Keep both',
   'discardTitle': 'Discard this reading?',
@@ -130,7 +138,8 @@ const Map<String, String> readingsEn = {
   'onlyFlagged': 'Only out of range',
   'noResults': 'No readings in this period',
   'deleteConfirmTitle': 'Delete this reading?',
-  'deleteConfirmBody': 'Reading from {date}. You can undo right after deleting.',
+  'deleteConfirmBody':
+      'Reading from {date}. You can undo right after deleting.',
   'deleteReading': 'Delete reading',
   'readingDetail': 'Reading',
   'cannotEditOthers': 'You can only edit readings you entered.',
@@ -138,7 +147,8 @@ const Map<String, String> readingsEn = {
   // morning reminder (US-17)
   'reminder': 'Morning reminder',
   'reminderTime': 'Reminder time',
-  'reminderHint': 'Demo: the time is saved; no notification is sent yet.',
+  'reminderHint':
+      'The reminder arrives at your chosen time if today’s reading has not been recorded.',
   'earlier': 'Earlier',
   'later': 'Later',
 };

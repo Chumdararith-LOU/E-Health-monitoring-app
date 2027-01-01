@@ -11,8 +11,11 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 void main() {
   sqfliteFfiInit();
 
-  test('offline reading saves to SQLite as pending_create and persists across reload', () async {
-    final db = LocalDb(factory: databaseFactoryFfi, dbPath: inMemoryDatabasePath);
+  test(
+      'offline reading saves to SQLite as pending_create and persists across reload',
+      () async {
+    final db =
+        LocalDb(factory: databaseFactoryFfi, dbPath: inMemoryDatabasePath);
     final state = AppState(persist: false, enableLiveApi: false, localDb: db);
     await state.load();
     state.signInForTest('p1');
@@ -44,8 +47,11 @@ void main() {
     await db.close();
   });
 
-  test('syncNow pushes pending readings, applies pulled updates/tombstones, and wipes revoked patients', () async {
-    final db = LocalDb(factory: databaseFactoryFfi, dbPath: inMemoryDatabasePath);
+  test(
+      'syncNow pushes pending readings, applies pulled updates/tombstones, and wipes revoked patients',
+      () async {
+    final db =
+        LocalDb(factory: databaseFactoryFfi, dbPath: inMemoryDatabasePath);
     await db.replaceAll(makeSeed());
 
     final offlineReading = Reading(
@@ -98,7 +104,12 @@ void main() {
                   'note': 'From server',
                   'photoUri': null,
                   'photoStatus': null,
-                  'values': {'systolic': 115, 'diastolic': 75, 'pulse': 66, 'glucose': 92},
+                  'values': {
+                    'systolic': 115,
+                    'diastolic': 75,
+                    'pulse': 66,
+                    'glucose': 92
+                  },
                   'createdAt': '2026-12-16T07:01:00.000Z',
                   'updatedAt': '2026-12-16T07:01:00.000Z',
                   'deletedAt': null,
@@ -113,7 +124,8 @@ void main() {
       },
     );
 
-    final state = AppState(persist: false, enableLiveApi: true, api: api, localDb: db);
+    final state =
+        AppState(persist: false, enableLiveApi: true, api: api, localDb: db);
     await state.load();
     state.userId = 'p1';
     state.token = 'fake-jwt-token';
@@ -127,16 +139,54 @@ void main() {
     await db.close();
   });
 
-  test('the four built-in measures from a sync are not shown as extra fields', () async {
-    final db = LocalDb(factory: databaseFactoryFfi, dbPath: inMemoryDatabasePath);
-    CustomField f(String id, String en) =>
-        CustomField(id: id, nameEn: en, nameKm: en, unit: 'u', decimals: 0, min: 0, max: 500);
+  test('morning reminder persists locally and is queued for sync', () async {
+    final db =
+        LocalDb(factory: databaseFactoryFfi, dbPath: inMemoryDatabasePath);
+
+    await db.upsertReminder(
+      patientId: 'p1',
+      enabled: true,
+      minutesAfterMidnight: 7 * 60 + 15,
+    );
+
+    final saved = await db.getReminder('p1');
+    expect(saved, isNotNull);
+    expect(saved!.enabled, isTrue);
+    expect(saved.minutesAfterMidnight, 435);
+
+    final pending = await db.getPendingReminders();
+    expect(pending, hasLength(1));
+    expect(pending.first.toPushJson()['minutesAfterMidnight'], 435);
+
+    await db.markRemindersSynced(const ['p1']);
+    expect(await db.getPendingReminders(), isEmpty);
+    await db.close();
+  });
+
+  test('the four built-in measures from a sync are not shown as extra fields',
+      () async {
+    final db =
+        LocalDb(factory: databaseFactoryFfi, dbPath: inMemoryDatabasePath);
+    CustomField f(String id, String en) => CustomField(
+        id: id,
+        nameEn: en,
+        nameKm: en,
+        unit: 'u',
+        decimals: 0,
+        min: 0,
+        max: 500);
     await db.applyPullResponse(SyncPullData(
       serverTime: '2026-12-19T00:00:00.000Z',
       revokedPatientIds: const [],
       users: const [],
       links: const [],
-      fields: [f('systolic', 'Systolic'), f('diastolic', 'Diastolic'), f('pulse', 'Pulse'), f('glucose', 'Sugar'), f('weight', 'Weight')],
+      fields: [
+        f('systolic', 'Systolic'),
+        f('diastolic', 'Diastolic'),
+        f('pulse', 'Pulse'),
+        f('glucose', 'Sugar'),
+        f('weight', 'Weight')
+      ],
       readings: const [],
       deletedReadingIds: const [],
       notes: const [],

@@ -34,9 +34,32 @@ class PendingReadingRow {
           if (reading.glucose != null) 'glucose': reading.glucose!,
           ...reading.extra,
         },
-        'createdAt': (reading.updatedAt ?? reading.takenAt).toUtc().toIso8601String(),
-        'updatedAt': (reading.updatedAt ?? DateTime.now()).toUtc().toIso8601String(),
+        'createdAt':
+            (reading.updatedAt ?? reading.takenAt).toUtc().toIso8601String(),
+        'updatedAt':
+            (reading.updatedAt ?? DateTime.now()).toUtc().toIso8601String(),
         if (deletedAt != null) 'deletedAt': deletedAt,
+      };
+}
+
+class PendingReminderRow {
+  const PendingReminderRow({
+    required this.patientId,
+    required this.enabled,
+    required this.minutesAfterMidnight,
+    required this.updatedAt,
+  });
+
+  final String patientId;
+  final bool enabled;
+  final int minutesAfterMidnight;
+  final DateTime updatedAt;
+
+  Map<String, Object?> toPushJson() => {
+        'patientId': patientId,
+        'enabled': enabled,
+        'minutesAfterMidnight': minutesAfterMidnight,
+        'updatedAt': updatedAt.toUtc().toIso8601String(),
       };
 }
 
@@ -52,6 +75,7 @@ class SyncPullData {
     required this.deletedReadingIds,
     required this.notes,
     required this.deletedNoteIds,
+    this.reminders = const [],
   });
 
   final String serverTime;
@@ -63,6 +87,7 @@ class SyncPullData {
   final List<String> deletedReadingIds;
   final List<DoctorNote> notes;
   final List<String> deletedNoteIds;
+  final List<PendingReminderRow> reminders;
 }
 
 /// Local SQLite store (`ehealth_local.db`) for offline viewing and recording.
@@ -77,7 +102,8 @@ class LocalDb {
 
   Future<Database> open() async {
     if (_db != null && _db!.isOpen) return _db!;
-    final resolvedPath = _dbPath ?? p.join(await _factory.getDatabasesPath(), 'ehealth_local.db');
+    final resolvedPath = _dbPath ??
+        p.join(await _factory.getDatabasesPath(), 'ehealth_local.db');
     _db = await _factory.openDatabase(
       resolvedPath,
       options: OpenDatabaseOptions(
@@ -229,7 +255,8 @@ class LocalDb {
     });
   }
 
-  Future<void> replaceAll(DataState state, {String syncStatus = 'synced'}) async {
+  Future<void> replaceAll(DataState state,
+      {String syncStatus = 'synced'}) async {
     final db = await open();
     final now = DateTime.now().toUtc().toIso8601String();
     await db.transaction((txn) async {
@@ -324,7 +351,8 @@ class LocalDb {
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
-    await txn.delete('local_reading_values', where: 'reading_id = ?', whereArgs: [r.id]);
+    await txn.delete('local_reading_values',
+        where: 'reading_id = ?', whereArgs: [r.id]);
     final vals = <String, double>{
       if (r.systolic != null) 'systolic': r.systolic!,
       if (r.diastolic != null) 'diastolic': r.diastolic!,
@@ -367,8 +395,75 @@ class LocalDb {
   }) async {
     final db = await open();
     await db.transaction((txn) async {
-      await _insertReadingTxn(txn, r, syncStatus: syncStatus, localPhotoPath: localPhotoPath);
+      await _insertReadingTxn(txn, r,
+          syncStatus: syncStatus, localPhotoPath: localPhotoPath);
     });
+  }
+
+  Future<void> upsertReminder({
+    required String patientId,
+    required bool enabled,
+    required int minutesAfterMidnight,
+  }) async {
+    final db = await open();
+    await db.insert(
+      'local_reminders',
+      {
+        'patient_id': patientId,
+        'enabled': enabled ? 1 : 0,
+        'minutes_after_midnight': minutesAfterMidnight,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+        'sync_status': 'pending',
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<List<PendingReminderRow>> getPendingReminders() async {
+    final db = await open();
+    final rows = await db.query(
+      'local_reminders',
+      where: "sync_status != 'synced'",
+      orderBy: 'updated_at ASC',
+    );
+    return [
+      for (final row in rows)
+        PendingReminderRow(
+          patientId: row['patient_id'] as String,
+          enabled: (row['enabled'] as int) == 1,
+          minutesAfterMidnight: (row['minutes_after_midnight'] as num).toInt(),
+          updatedAt: DateTime.parse(row['updated_at'] as String).toLocal(),
+        ),
+    ];
+  }
+
+  Future<void> markRemindersSynced(List<String> patientIds) async {
+    if (patientIds.isEmpty) return;
+    final db = await open();
+    await db.update(
+      'local_reminders',
+      {'sync_status': 'synced'},
+      where: 'patient_id IN (${List.filled(patientIds.length, '?').join(',')})',
+      whereArgs: patientIds,
+    );
+  }
+
+  Future<PendingReminderRow?> getReminder(String patientId) async {
+    final db = await open();
+    final rows = await db.query(
+      'local_reminders',
+      where: 'patient_id = ?',
+      whereArgs: [patientId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    final row = rows.first;
+    return PendingReminderRow(
+      patientId: row['patient_id'] as String,
+      enabled: (row['enabled'] as int) == 1,
+      minutesAfterMidnight: (row['minutes_after_midnight'] as num).toInt(),
+      updatedAt: DateTime.parse(row['updated_at'] as String).toLocal(),
+    );
   }
 
   Future<void> markReadingDeleted(String id, DateTime deletedAt) async {
@@ -407,7 +502,8 @@ class LocalDb {
     return [
       for (final row in rows)
         PendingReadingRow(
-          reading: _readingFromRow(row, valsByReading[row['id'] as String] ?? const {}),
+          reading: _readingFromRow(
+              row, valsByReading[row['id'] as String] ?? const {}),
           syncStatus: row['sync_status'] as String,
           localPhotoPath: row['local_photo_path'] as String?,
           deletedAt: row['deleted_at'] as String?,
@@ -442,14 +538,18 @@ class LocalDb {
 
   Future<int> countPendingSync() async {
     final db = await open();
-    final r1 = await db.rawQuery("SELECT count(*) AS n FROM local_readings WHERE sync_status != 'synced'");
-    final r2 = await db.rawQuery("SELECT count(*) AS n FROM local_reminders WHERE sync_status != 'synced'");
-    return ((r1.first['n'] as num?)?.toInt() ?? 0) + ((r2.first['n'] as num?)?.toInt() ?? 0);
+    final r1 = await db.rawQuery(
+        "SELECT count(*) AS n FROM local_readings WHERE sync_status != 'synced'");
+    final r2 = await db.rawQuery(
+        "SELECT count(*) AS n FROM local_reminders WHERE sync_status != 'synced'");
+    return ((r1.first['n'] as num?)?.toInt() ?? 0) +
+        ((r2.first['n'] as num?)?.toInt() ?? 0);
   }
 
   Future<String?> getMeta(String key) async {
     final db = await open();
-    final rows = await db.query('sync_meta', columns: ['value'], where: 'key = ?', whereArgs: [key]);
+    final rows = await db.query('sync_meta',
+        columns: ['value'], where: 'key = ?', whereArgs: [key]);
     if (rows.isEmpty) return null;
     return rows.first['value'] as String;
   }
@@ -506,7 +606,9 @@ class LocalDb {
       }
 
       for (final f in pull.fields) {
-        if (_builtInFieldIds.contains(f.id)) continue; // the app already has these four
+        if (_builtInFieldIds.contains(f.id)) {
+          continue; // the app already has these four
+        }
         await txn.insert(
           'local_custom_fields',
           {
@@ -533,7 +635,8 @@ class LocalDb {
       }
 
       for (final id in pull.deletedNoteIds) {
-        await txn.delete('local_doctor_notes', where: 'id = ?', whereArgs: [id]);
+        await txn
+            .delete('local_doctor_notes', where: 'id = ?', whereArgs: [id]);
       }
       for (final n in pull.notes) {
         await txn.insert(
@@ -550,6 +653,34 @@ class LocalDb {
         );
       }
 
+      for (final reminder in pull.reminders) {
+        final local = await txn.query(
+          'local_reminders',
+          columns: ['updated_at', 'sync_status'],
+          where: 'patient_id = ?',
+          whereArgs: [reminder.patientId],
+          limit: 1,
+        );
+        if (local.isNotEmpty &&
+            local.first['sync_status'] != 'synced' &&
+            (local.first['updated_at'] as String)
+                    .compareTo(reminder.updatedAt.toUtc().toIso8601String()) >=
+                0) {
+          continue;
+        }
+        await txn.insert(
+          'local_reminders',
+          {
+            'patient_id': reminder.patientId,
+            'enabled': reminder.enabled ? 1 : 0,
+            'minutes_after_midnight': reminder.minutesAfterMidnight,
+            'updated_at': reminder.updatedAt.toUtc().toIso8601String(),
+            'sync_status': 'synced',
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+
       await txn.insert(
         'sync_meta',
         {'key': 'last_pulled_at', 'value': pull.serverTime},
@@ -559,10 +690,14 @@ class LocalDb {
   }
 
   Future<void> _purgePatientTxn(Transaction txn, String patientId) async {
-    await txn.delete('local_readings', where: 'patient_id = ?', whereArgs: [patientId]);
-    await txn.delete('local_doctor_notes', where: 'patient_id = ?', whereArgs: [patientId]);
-    await txn.delete('local_patient_links', where: 'patient_id = ?', whereArgs: [patientId]);
-    await txn.delete('local_reminders', where: 'patient_id = ?', whereArgs: [patientId]);
+    await txn.delete('local_readings',
+        where: 'patient_id = ?', whereArgs: [patientId]);
+    await txn.delete('local_doctor_notes',
+        where: 'patient_id = ?', whereArgs: [patientId]);
+    await txn.delete('local_patient_links',
+        where: 'patient_id = ?', whereArgs: [patientId]);
+    await txn.delete('local_reminders',
+        where: 'patient_id = ?', whereArgs: [patientId]);
   }
 
   Future<void> purgePatient(String patientId) async {
@@ -573,8 +708,10 @@ class LocalDb {
   Future<DataState> loadSnapshot() async {
     final db = await open();
     final userRows = await db.query('local_users');
-    final linkRows = await db.query('local_patient_links', where: "status != 'revoked'");
-    final fieldRows = await db.query('local_custom_fields', where: 'active = 1');
+    final linkRows =
+        await db.query('local_patient_links', where: "status != 'revoked'");
+    final fieldRows =
+        await db.query('local_custom_fields', where: 'active = 1');
     final readingRows = await db.query(
       'local_readings',
       where: 'deleted_at IS NULL',
@@ -600,7 +737,8 @@ class LocalDb {
         for (final u in userRows)
           AppUser(
             id: u['id'] as String,
-            role: Role.values.firstWhere((r) => r.name == u['role'], orElse: () => Role.patient),
+            role: Role.values.firstWhere((r) => r.name == u['role'],
+                orElse: () => Role.patient),
             nameEn: u['name_en'] as String,
             nameKm: u['name_km'] as String,
             phone: (u['phone'] as String?) ?? '',
@@ -615,26 +753,28 @@ class LocalDb {
             id: l['id'] as String,
             patientId: l['patient_id'] as String,
             userId: l['user_id'] as String,
-            relation: LinkRelation.values
-                .firstWhere((r) => r.name == l['relation'], orElse: () => LinkRelation.family),
-            status: LinkStatus.values
-                .firstWhere((s) => s.name == l['status'], orElse: () => LinkStatus.pending),
+            relation: LinkRelation.values.firstWhere(
+                (r) => r.name == l['relation'],
+                orElse: () => LinkRelation.family),
+            status: LinkStatus.values.firstWhere((s) => s.name == l['status'],
+                orElse: () => LinkStatus.pending),
             initiatedByPatient: (l['initiated_by_patient'] as num).toInt() == 1,
             createdAt: DateTime.parse(l['created_at'] as String).toLocal(),
           ),
       ],
       fields: [
         for (final f in fieldRows)
-          if (!_builtInFieldIds.contains(f['id'])) // an older sync stored these as extras
-          CustomField(
-            id: f['id'] as String,
-            nameEn: f['name_en'] as String,
-            nameKm: f['name_km'] as String,
-            unit: f['unit'] as String,
-            decimals: (f['decimals'] as num).toInt(),
-            min: (f['min_value'] as num).toDouble(),
-            max: (f['max_value'] as num).toDouble(),
-          ),
+          if (!_builtInFieldIds
+              .contains(f['id'])) // an older sync stored these as extras
+            CustomField(
+              id: f['id'] as String,
+              nameEn: f['name_en'] as String,
+              nameKm: f['name_km'] as String,
+              unit: f['unit'] as String,
+              decimals: (f['decimals'] as num).toInt(),
+              min: (f['min_value'] as num).toDouble(),
+              max: (f['max_value'] as num).toDouble(),
+            ),
       ],
       readings: [
         for (final r in readingRows)
@@ -653,10 +793,14 @@ class LocalDb {
     );
   }
 
-  Reading _readingFromRow(Map<String, Object?> row, Map<String, double> values) {
+  Reading _readingFromRow(
+      Map<String, Object?> row, Map<String, double> values) {
     final extra = <String, double>{
       for (final e in values.entries)
-        if (e.key != 'systolic' && e.key != 'diastolic' && e.key != 'pulse' && e.key != 'glucose')
+        if (e.key != 'systolic' &&
+            e.key != 'diastolic' &&
+            e.key != 'pulse' &&
+            e.key != 'glucose')
           e.key: e.value,
     };
     return Reading(
@@ -669,8 +813,8 @@ class LocalDb {
       glucose: values['glucose'],
       extra: extra,
       enteredBy: row['entered_by'] as String,
-      method: EntryMethod.values
-          .firstWhere((m) => m.name == row['method'], orElse: () => EntryMethod.manual),
+      method: EntryMethod.values.firstWhere((m) => m.name == row['method'],
+          orElse: () => EntryMethod.manual),
       note: row['note'] as String?,
       photoUri: row['photo_uri'] as String?,
       updatedAt: row['updated_at'] == null

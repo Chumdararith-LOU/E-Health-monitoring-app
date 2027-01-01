@@ -20,6 +20,7 @@ import '../data/types.dart';
 import '../screens/auth/accounts_api.dart';
 import '../l10n/strings.dart';
 import 'sync_service.dart';
+import 'reminder_service.dart';
 
 const _storageKey = 'ehealth-demo-v1';
 
@@ -56,6 +57,7 @@ class AppState extends ChangeNotifier {
   late final ReportsRepository reportsRepo;
   final LocalDb? _localDb;
   SyncService? _syncService;
+  final ReminderService _reminderService = ReminderService();
 
   bool ready = false;
   DataState data;
@@ -103,7 +105,8 @@ class AppState extends ChangeNotifier {
             for (final o in (saved['overview'] as List<dynamic>? ?? const []))
               OverviewPerson.fromJson(o as Map<String, dynamic>),
           ];
-          settings = Settings.fromJson(saved['settings'] as Map<String, dynamic>? ?? {});
+          settings = Settings.fromJson(
+              saved['settings'] as Map<String, dynamic>? ?? {});
         }
       } catch (_) {
         // corrupted prefs → continue with defaults
@@ -120,6 +123,7 @@ class AppState extends ChangeNotifier {
     }
     ready = true;
     notifyListeners();
+    unawaited(_syncReminder());
   }
 
   void _changed() {
@@ -149,7 +153,10 @@ class AppState extends ChangeNotifier {
   Future<bool> syncNow() async {
     final activeToken = token;
     final service = _syncService;
-    if (!_enableLiveApi || activeToken == null || service == null || isSyncing) {
+    if (!_enableLiveApi ||
+        activeToken == null ||
+        service == null ||
+        isSyncing) {
       return false;
     }
     isSyncing = true;
@@ -161,6 +168,17 @@ class AppState extends ChangeNotifier {
     data = res.snapshot;
     _keepShared(before);
     pendingSyncCount = res.pendingCount;
+    final u = user;
+    if (u != null && u.role == Role.patient && _localDb != null) {
+      final reminder = await _localDb.getReminder(u.id);
+      if (reminder != null) {
+        settings = settings.copyWith(
+          reminderOn: reminder.enabled,
+          reminderMinutes: reminder.minutesAfterMidnight,
+        );
+      }
+      await _syncReminder();
+    }
     if (res.ok) {
       lastSyncedAt = DateTime.now();
     }
@@ -179,7 +197,11 @@ class AppState extends ChangeNotifier {
 
   I18n get i18n {
     final cached = _i18n;
-    if (cached != null && cached.lang == settings.lang && cached.numerals == settings.numerals) return cached;
+    if (cached != null &&
+        cached.lang == settings.lang &&
+        cached.numerals == settings.numerals) {
+      return cached;
+    }
     return _i18n = I18n(settings.lang, settings.numerals);
   }
 
@@ -206,7 +228,10 @@ class AppState extends ChangeNotifier {
     final u = user;
     if (u == null) return const [];
     if (u.role == Role.patient) {
-      return [u, ...data.users.where((x) => x.id != u.id && _sharesWithMe(x.id))];
+      return [
+        u,
+        ...data.users.where((x) => x.id != u.id && _sharesWithMe(x.id))
+      ];
     }
     final ids = {
       for (final l in data.links)
@@ -239,7 +264,8 @@ class AppState extends ChangeNotifier {
     DateTime? bestAt;
     for (final p in ps.skip(1)) {
       final rs = readingsOf(p.id);
-      if (rs.isNotEmpty && (bestAt == null || rs.first.takenAt.isAfter(bestAt))) {
+      if (rs.isNotEmpty &&
+          (bestAt == null || rs.first.takenAt.isAfter(bestAt))) {
         best = p;
         bestAt = rs.first.takenAt;
       }
@@ -255,7 +281,8 @@ class AppState extends ChangeNotifier {
     return user;
   }
 
-  bool canView(String patientId) => patientId == userId || patients.any((p) => p.id == patientId);
+  bool canView(String patientId) =>
+      patientId == userId || patients.any((p) => p.id == patientId);
 
   /// Anyone can record for themselves, and for people who gave them "add" permission.
   bool canRecord(String patientId) {
@@ -271,7 +298,8 @@ class AppState extends ChangeNotifier {
     if (u == null) return false;
     if (r.patientId == u.id) return true;
     if (r.enteredBy != u.id) return false;
-    return _sharesWithMe(r.patientId, write: true) || (u.role == Role.caretaker && canView(r.patientId));
+    return _sharesWithMe(r.patientId, write: true) ||
+        (u.role == Role.caretaker && canView(r.patientId));
   }
 
   /// Newest first.
@@ -330,7 +358,9 @@ class AppState extends ChangeNotifier {
     final sameAccount = _dataOwnerId == apiUser.id;
     userId = apiUser.id;
     token = apiToken;
-    if (!sameAccount) selectedPatientId = null; // the same account keeps its last choice
+    if (!sameAccount) {
+      selectedPatientId = null; // the same account keeps its last choice
+    }
     tab = AppTab.home;
     _changed();
     unawaited(_openSession(apiUser, apiToken));
@@ -366,7 +396,10 @@ class AppState extends ChangeNotifier {
       final people = await api.overview(activeToken);
       var waiting = pendingRequests;
       try {
-        waiting = (await api.sharing(activeToken)).sharedByMe.where((l) => l.pending).length;
+        waiting = (await api.sharing(activeToken))
+            .sharedByMe
+            .where((l) => l.pending)
+            .length;
       } catch (_) {
         // the list is enough without the count
       }
@@ -451,7 +484,8 @@ class AppState extends ChangeNotifier {
       conditionsEn: u.conditionsEn,
       conditionsKm: u.conditionsKm,
     );
-    data = data.copyWith(users: [for (final x in data.users) x.id == id ? next : x]);
+    data = data
+        .copyWith(users: [for (final x in data.users) x.id == id ? next : x]);
     unawaited(_localDb?.upsertUser(next));
     if (notify) _changed();
   }
@@ -466,9 +500,20 @@ class AppState extends ChangeNotifier {
     _sharedOwnerIds = ids;
     final known = {for (final u in data.users) u.id};
     data = data.copyWith(
-      users: [...data.users, for (final o in owners) if (!known.contains(o.id)) o],
-      links: [for (final l in data.links) if (l.userId != me) l, ...links],
-      readings: [for (final r in data.readings) if (!gone.contains(r.patientId)) r],
+      users: [
+        ...data.users,
+        for (final o in owners)
+          if (!known.contains(o.id)) o
+      ],
+      links: [
+        for (final l in data.links)
+          if (l.userId != me) l,
+        ...links
+      ],
+      readings: [
+        for (final r in data.readings)
+          if (!gone.contains(r.patientId)) r
+      ],
     );
     _changed();
 
@@ -476,7 +521,8 @@ class AppState extends ChangeNotifier {
       try {
         // saved on the phone too, so a reading added for them can be queued and synced
         await _localDb?.upsertUser(owner);
-        final live = await api.listPatientReadings(owner.id, token: activeToken);
+        final live =
+            await api.listPatientReadings(owner.id, token: activeToken);
         if (_disposed || userId != me) return;
         data = data.copyWith(readings: [
           for (final r in data.readings)
@@ -503,17 +549,22 @@ class AppState extends ChangeNotifier {
           if (_sharedOwnerIds.contains(u.id) && !known.contains(u.id)) u,
       ],
       links: [
-        for (final l in data.links) if (l.userId != me) l,
-        for (final l in before.links) if (l.userId == me) l,
+        for (final l in data.links)
+          if (l.userId != me) l,
+        for (final l in before.links)
+          if (l.userId == me) l,
       ],
       readings: [
-        for (final r in data.readings) if (!_sharedOwnerIds.contains(r.patientId)) r,
-        for (final r in before.readings) if (_sharedOwnerIds.contains(r.patientId)) r,
+        for (final r in data.readings)
+          if (!_sharedOwnerIds.contains(r.patientId)) r,
+        for (final r in before.readings)
+          if (_sharedOwnerIds.contains(r.patientId)) r,
       ],
     );
   }
 
-  Future<void> _hydrateFromApi(String expectedUserId, String activeToken) async {
+  Future<void> _hydrateFromApi(
+      String expectedUserId, String activeToken) async {
     try {
       final fields = await api.listCustomFields(token: activeToken);
       if (_disposed || userId != expectedUserId) return;
@@ -561,8 +612,39 @@ class AppState extends ChangeNotifier {
   }
 
   void setSettings(Settings s) {
+    final previous = settings;
     settings = s;
     _changed();
+    final u = user;
+    if (u != null && u.role == Role.patient && _localDb != null) {
+      unawaited(_localDb
+          .upsertReminder(
+        patientId: u.id,
+        enabled: s.reminderOn,
+        minutesAfterMidnight: s.reminderMinutes,
+      )
+          .then((_) async {
+        pendingSyncCount = await _localDb.countPendingSync();
+        if (_disposed) return;
+        notifyListeners();
+      }));
+      if (token != null) unawaited(syncNow());
+    }
+    unawaited(_syncReminder());
+    if (previous.reminderOn != s.reminderOn && s.reminderOn) {
+      unawaited(_reminderService.requestPermission());
+    }
+  }
+
+  Future<void> _syncReminder() async {
+    final u = user;
+    if (u == null || u.role != Role.patient) return;
+    await _reminderService.sync(
+      enabled: settings.reminderOn,
+      minutesAfterMidnight: settings.reminderMinutes,
+      recordedToday: todayReadingOf(u.id) != null,
+      language: settings.lang.name,
+    );
   }
 
   void saveReading(Reading reading, {String? replaceId}) {
@@ -588,11 +670,14 @@ class AppState extends ChangeNotifier {
       saved,
     ]);
     _changed();
+    unawaited(_syncReminder());
 
     if (_localDb != null) {
-      unawaited(_persistSaveReading(saved, existed: existed, replaceId: replaceId));
+      unawaited(
+          _persistSaveReading(saved, existed: existed, replaceId: replaceId));
     } else if (_enableLiveApi && token != null) {
-      unawaited(_syncSaveReading(saved, existed: existed, replaceId: replaceId, activeToken: token!));
+      unawaited(_syncSaveReading(saved,
+          existed: existed, replaceId: replaceId, activeToken: token!));
     }
   }
 
@@ -626,7 +711,8 @@ class AppState extends ChangeNotifier {
   }) async {
     try {
       if (replaceId != null) {
-        await api.deleteReading(reading.patientId, replaceId, token: activeToken);
+        await api.deleteReading(reading.patientId, replaceId,
+            token: activeToken);
       }
       final saved = existed
           ? await api.updateReading(reading, token: activeToken)
@@ -646,14 +732,17 @@ class AppState extends ChangeNotifier {
   /// Returns the removed reading so it can be restored (Undo).
   Reading? deleteReading(String id) {
     final r = readingById(id);
-    data = data.copyWith(readings: data.readings.where((x) => x.id != id).toList());
+    data = data.copyWith(
+        readings: data.readings.where((x) => x.id != id).toList());
     _changed();
     if (_localDb != null && r != null) {
       unawaited(_persistDeleteReading(r.id));
     } else {
       final activeToken = token;
       if (_enableLiveApi && activeToken != null && r != null) {
-        unawaited(api.deleteReading(r.patientId, r.id, token: activeToken).catchError((Object _) {}));
+        unawaited(api
+            .deleteReading(r.patientId, r.id, token: activeToken)
+            .catchError((Object _) {}));
       }
     }
     return r;
@@ -677,7 +766,12 @@ class AppState extends ChangeNotifier {
     if (u == null) return;
     data = data.copyWith(notes: [
       ...data.notes,
-      DoctorNote(id: newId('n'), patientId: patientId, authorId: u.id, text: text, createdAt: DateTime.now()),
+      DoctorNote(
+          id: newId('n'),
+          patientId: patientId,
+          authorId: u.id,
+          text: text,
+          createdAt: DateTime.now()),
     ]);
     _changed();
   }
@@ -700,7 +794,10 @@ class AppState extends ChangeNotifier {
   }
 
   void approveLink(String id) {
-    data = data.copyWith(links: [for (final l in data.links) l.id == id ? l.copyWith(status: LinkStatus.active) : l]);
+    data = data.copyWith(links: [
+      for (final l in data.links)
+        l.id == id ? l.copyWith(status: LinkStatus.active) : l
+    ]);
     _changed();
   }
 
@@ -711,11 +808,14 @@ class AppState extends ChangeNotifier {
 }
 
 class AppScope extends InheritedNotifier<AppState> {
-  const AppScope({super.key, required AppState state, required super.child}) : super(notifier: state);
+  const AppScope({super.key, required AppState state, required super.child})
+      : super(notifier: state);
 
   /// Watches the state: the caller rebuilds on every change.
-  static AppState of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppScope>()!.notifier!;
+  static AppState of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppScope>()!.notifier!;
 
   /// Reads the state once, for callbacks.
-  static AppState read(BuildContext context) => context.getInheritedWidgetOfExactType<AppScope>()!.notifier!;
+  static AppState read(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<AppScope>()!.notifier!;
 }

@@ -65,13 +65,17 @@ Future<ApiHttpResponse> _dartIoTransport(
 ) async {
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
   try {
-    final req = await client.openUrl(method, uri).timeout(const Duration(seconds: 8));
+    final req =
+        await client.openUrl(method, uri).timeout(const Duration(seconds: 8));
     headers.forEach(req.headers.set);
     if (body != null) {
       req.add(utf8.encode(body));
     }
     final res = await req.close().timeout(const Duration(seconds: 8));
-    final text = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 8));
+    final text = await res
+        .transform(utf8.decoder)
+        .join()
+        .timeout(const Duration(seconds: 8));
     return ApiHttpResponse(statusCode: res.statusCode, body: text);
   } finally {
     client.close(force: true);
@@ -80,7 +84,8 @@ Future<ApiHttpResponse> _dartIoTransport(
 
 class ApiClient {
   ApiClient({String? baseUrl, ApiTransport? transport})
-      : baseUrl = (baseUrl ?? defaultApiBaseUrl()).replaceFirst(RegExp(r'/+$'), ''),
+      : baseUrl =
+            (baseUrl ?? defaultApiBaseUrl()).replaceFirst(RegExp(r'/+$'), ''),
         _transport = transport ?? _dartIoTransport;
 
   final String baseUrl;
@@ -133,7 +138,8 @@ class ApiClient {
       } catch (_) {
         // non-JSON error body → fall back to generic messageKey
       }
-      throw ApiClientException(status: res.statusCode, code: code, messageKey: messageKey);
+      throw ApiClientException(
+          status: res.statusCode, code: code, messageKey: messageKey);
     }
 
     if (res.statusCode == 204 || res.body.trim().isEmpty) {
@@ -144,7 +150,8 @@ class ApiClient {
 
   /// Dev-only login (`POST /dev/login`) returning a signed JWT for the chosen role.
   Future<DevLoginResult> devLogin(Role role) async {
-    final json = await requestJson('POST', '/dev/login', body: {'role': role.name});
+    final json =
+        await requestJson('POST', '/dev/login', body: {'role': role.name});
     return DevLoginResult.fromJson(json);
   }
 
@@ -160,7 +167,8 @@ class ApiClient {
     final query = from != null && to != null
         ? 'from=${Uri.encodeQueryComponent(from)}&to=${Uri.encodeQueryComponent(to)}'
         : 'days=$days';
-    final json = await requestJson('GET', '/patients/$encodedId/summary?$query', token: token);
+    final json = await requestJson('GET', '/patients/$encodedId/summary?$query',
+        token: token);
     return PatientSummaryDto.fromJson(json);
   }
 
@@ -196,10 +204,12 @@ class ApiClient {
     String? to,
   }) async {
     final uniqueFields = fieldKeys.toSet().toList();
-    final summaryFuture = getPatientSummary(patientId, days: days, token: token, from: from, to: to);
+    final summaryFuture = getPatientSummary(patientId,
+        days: days, token: token, from: from, to: to);
     final seriesFutures = [
       for (final f in uniqueFields)
-        getPatientSeries(patientId, field: f, days: days, token: token, from: from, to: to),
+        getPatientSeries(patientId,
+            field: f, days: days, token: token, from: from, to: to),
     ];
 
     final summary = await summaryFuture;
@@ -227,13 +237,19 @@ class ApiClient {
     int limit = 200,
   }) async {
     final encodedId = Uri.encodeComponent(patientId);
-    final json = await requestJson('GET', '/patients/$encodedId/readings?limit=$limit', token: token);
+    final json = await requestJson(
+        'GET', '/patients/$encodedId/readings?limit=$limit',
+        token: token);
     final raw = json['readings'] as List<dynamic>? ?? const [];
-    return [for (final item in raw.cast<Map<String, dynamic>>()) readingFromApiJson(item)];
+    return [
+      for (final item in raw.cast<Map<String, dynamic>>())
+        readingFromApiJson(item)
+    ];
   }
 
   /// `POST /patients/:patientId/readings`
-  Future<Reading> createReading(Reading reading, {required String token}) async {
+  Future<Reading> createReading(Reading reading,
+      {required String token}) async {
     final encodedId = Uri.encodeComponent(reading.patientId);
     final json = await requestJson(
       'POST',
@@ -251,7 +267,8 @@ class ApiClient {
   }
 
   /// `PUT /patients/:patientId/readings/:readingId`
-  Future<Reading> updateReading(Reading reading, {required String token}) async {
+  Future<Reading> updateReading(Reading reading,
+      {required String token}) async {
     final encodedPid = Uri.encodeComponent(reading.patientId);
     final encodedRid = Uri.encodeComponent(reading.id);
     final json = await requestJson(
@@ -268,10 +285,12 @@ class ApiClient {
   }
 
   /// `DELETE /patients/:patientId/readings/:readingId`
-  Future<void> deleteReading(String patientId, String readingId, {required String token}) async {
+  Future<void> deleteReading(String patientId, String readingId,
+      {required String token}) async {
     final encodedPid = Uri.encodeComponent(patientId);
     final encodedRid = Uri.encodeComponent(readingId);
-    await requestJson('DELETE', '/patients/$encodedPid/readings/$encodedRid', token: token);
+    await requestJson('DELETE', '/patients/$encodedPid/readings/$encodedRid',
+        token: token);
   }
 
   /// `POST /sync/push`
@@ -293,7 +312,8 @@ class ApiClient {
 
   /// `GET /sync/pull?since=...`
   Future<SyncPullData> syncPull({required String token, String? since}) async {
-    final query = since == null ? '' : '?since=${Uri.encodeQueryComponent(since)}';
+    final query =
+        since == null ? '' : '?since=${Uri.encodeQueryComponent(since)}';
     final json = await requestJson('GET', '/sync/pull$query', token: token);
 
     final readings = <Reading>[];
@@ -324,10 +344,22 @@ class ApiClient {
       }
     }
 
+    final reminders = <PendingReminderRow>[
+      for (final raw in json['reminders'] as List<dynamic>? ?? const [])
+        PendingReminderRow(
+          patientId: (raw as Map<String, dynamic>)['patientId'] as String,
+          enabled: raw['enabled'] as bool,
+          minutesAfterMidnight: (raw['minutesAfterMidnight'] as num).toInt(),
+          updatedAt: DateTime.parse(raw['updatedAt'] as String).toLocal(),
+        ),
+    ];
+
     return SyncPullData(
       serverTime: json['serverTime'] as String,
       revokedPatientIds: [
-        for (final id in json['revokedPatientIds'] as List<dynamic>? ?? const []) id as String,
+        for (final id
+            in json['revokedPatientIds'] as List<dynamic>? ?? const [])
+          id as String,
       ],
       users: [
         for (final raw in json['users'] as List<dynamic>? ?? const [])
@@ -345,13 +377,15 @@ class ApiClient {
       deletedReadingIds: deletedReadingIds,
       notes: notes,
       deletedNoteIds: deletedNoteIds,
+      reminders: reminders,
     );
   }
 }
 
 AppUser userFromSyncJson(Map<String, dynamic> j) => AppUser(
       id: j['id'] as String,
-      role: Role.values.firstWhere((r) => r.name == j['role'], orElse: () => Role.patient),
+      role: Role.values
+          .firstWhere((r) => r.name == j['role'], orElse: () => Role.patient),
       nameEn: j['nameEn'] as String,
       nameKm: j['nameKm'] as String,
       phone: (j['phone'] as String?) ?? '',
@@ -364,10 +398,10 @@ Link linkFromSyncJson(Map<String, dynamic> j) => Link(
       id: j['id'] as String,
       patientId: j['patientId'] as String,
       userId: j['userId'] as String,
-      relation: LinkRelation.values
-          .firstWhere((r) => r.name == j['relation'], orElse: () => LinkRelation.family),
-      status: LinkStatus.values
-          .firstWhere((s) => s.name == j['status'], orElse: () => LinkStatus.pending),
+      relation: LinkRelation.values.firstWhere((r) => r.name == j['relation'],
+          orElse: () => LinkRelation.family),
+      status: LinkStatus.values.firstWhere((s) => s.name == j['status'],
+          orElse: () => LinkStatus.pending),
       initiatedByPatient: (j['initiatedByPatient'] as bool?) ?? false,
       createdAt: DateTime.parse(j['createdAt'] as String).toLocal(),
     );
@@ -387,7 +421,10 @@ Reading readingFromApiJson(Map<String, dynamic> j) {
   double? val(String k) => (rawVals[k] as num?)?.toDouble();
   final extra = <String, double>{
     for (final e in rawVals.entries)
-      if (e.key != 'systolic' && e.key != 'diastolic' && e.key != 'pulse' && e.key != 'glucose')
+      if (e.key != 'systolic' &&
+          e.key != 'diastolic' &&
+          e.key != 'pulse' &&
+          e.key != 'glucose')
         e.key: (e.value as num).toDouble(),
   };
   return Reading(
@@ -400,10 +437,13 @@ Reading readingFromApiJson(Map<String, dynamic> j) {
     glucose: val('glucose'),
     extra: extra,
     enteredBy: j['enteredBy'] as String,
-    method: EntryMethod.values.firstWhere((m) => m.name == j['method'], orElse: () => EntryMethod.manual),
+    method: EntryMethod.values.firstWhere((m) => m.name == j['method'],
+        orElse: () => EntryMethod.manual),
     note: j['note'] as String?,
     photoUri: j['photoUri'] as String?,
-    updatedAt: j['updatedAt'] == null ? null : DateTime.parse(j['updatedAt'] as String).toLocal(),
+    updatedAt: j['updatedAt'] == null
+        ? null
+        : DateTime.parse(j['updatedAt'] as String).toLocal(),
   );
 }
 
