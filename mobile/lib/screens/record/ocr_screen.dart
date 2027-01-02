@@ -315,13 +315,9 @@ class _OcrScreenState extends State<OcrScreen> {
     }
     if (allowSevenSeg &&
         (result == null || result.fallback || result.systolic == null || result.diastolic == null || result.pulse == null)) {
-      final segTokens = await _bp7seg.read(ocrPath);
-      if (segTokens.isNotEmpty) {
-        final segResult = parseBp(segTokens);
-        if (kDebugMode) debugPrint('OCR bp (7seg) $segResult from $segTokens');
-        if (!segResult.fallback && segResult.systolic != null && segResult.diastolic != null && segResult.pulse != null) {
-          result = segResult;
-        }
+      final segResult = await _readBpSevenSegMultiScale(ocrPath, tryCrops: isAuto);
+      if (segResult != null) {
+        result = segResult;
       }
     }
     if (!mounted) return false;
@@ -337,6 +333,43 @@ class _OcrScreenState extends State<OcrScreen> {
       ).withPhoto(originalPhoto),
     );
     return true;
+  }
+
+  /// Runs offline 7-segment BP OCR on [ocrPath], and in auto mode also tries 65% and 50%
+  /// center crops so full-frame desk photos of a BP monitor isolate the LCD automatically.
+  Future<BpResult?> _readBpSevenSegMultiScale(String ocrPath, {required bool tryCrops}) async {
+    final temps = <String>[];
+    try {
+      final candidates = <String>[ocrPath];
+      if (tryCrops) {
+        for (final frac in const [0.65, 0.50]) {
+          final crop = await cropCenterToTemp(ocrPath, fraction: frac);
+          if (crop != null) {
+            temps.add(crop);
+            candidates.add(crop);
+          }
+        }
+      }
+      for (final target in candidates) {
+        final segTokens = await _bp7seg.read(target);
+        if (segTokens.isEmpty) continue;
+        final segResult = parseBp(segTokens);
+        if (kDebugMode) debugPrint('OCR bp (7seg) $segResult from $segTokens');
+        if (!segResult.fallback &&
+            segResult.systolic != null &&
+            segResult.diastolic != null &&
+            segResult.pulse != null) {
+          return segResult;
+        }
+      }
+      return null;
+    } finally {
+      for (final t in temps) {
+        try {
+          await File(t).delete();
+        } catch (_) {}
+      }
+    }
   }
 
   Future<void> _confirmRoi() async {
@@ -491,6 +524,7 @@ class _OcrScreenState extends State<OcrScreen> {
               imagePath: photo,
               initialRect: _roi,
               quarterTurns: _quarterTurns,
+              showBpGuides: widget.device == OcrDevice.bp,
               onChanged: (r) => _roi = r,
             ),
             AppText(t('ocrCropHint'), variant: TextVariant.caption, color: C.textMuted),

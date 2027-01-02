@@ -17,6 +17,7 @@ class RoiCropView extends StatefulWidget {
     required this.initialRect,
     required this.onChanged,
     this.quarterTurns = 0,
+    this.showBpGuides = false,
   });
 
   final String imagePath;
@@ -25,6 +26,9 @@ class RoiCropView extends StatefulWidget {
   final Rect initialRect;
   final ValueChanged<Rect> onChanged;
   final int quarterTurns;
+
+  /// When true, draws subtle 3-row (SYS / DIA / PUL) guide lines inside the crop box.
+  final bool showBpGuides;
 
   @override
   State<RoiCropView> createState() => _RoiCropViewState();
@@ -149,7 +153,7 @@ class _RoiCropViewState extends State<RoiCropView> {
                       quarterTurns: turns,
                       child: Image.file(File(widget.imagePath), fit: BoxFit.fill),
                     ),
-                    CustomPaint(painter: _RoiPainter(box)),
+                    CustomPaint(painter: _RoiPainter(box, showBpGuides: widget.showBpGuides)),
                   ],
                 ),
               );
@@ -162,8 +166,9 @@ class _RoiCropViewState extends State<RoiCropView> {
 }
 
 class _RoiPainter extends CustomPainter {
-  _RoiPainter(this.box);
+  _RoiPainter(this.box, {required this.showBpGuides});
   final Rect box;
+  final bool showBpGuides;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -172,22 +177,53 @@ class _RoiPainter extends CustomPainter {
       ..addRect(full)
       ..addRect(box)
       ..fillType = PathFillType.evenOdd;
-    canvas.drawPath(scrim, Paint()..color = const Color(0x88000000));
+    canvas.drawPath(scrim, Paint()..color = const Color(0x99000000));
+
+    // Subtle 3-row horizontal guides for BP monitors (SYS / DIA / PUL).
+    if (showBpGuides && box.height > 40) {
+      final guidePaint = Paint()
+        ..color = const Color(0x664ADE80)
+        ..strokeWidth = 1.2;
+      for (final frac in const [1 / 3, 2 / 3]) {
+        final y = box.top + box.height * frac;
+        canvas.drawLine(Offset(box.left + 8, y), Offset(box.right - 8, y), guidePaint);
+      }
+    }
 
     final border = Paint()
+      ..color = const Color(0xAA4ADE80)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.8;
+    canvas.drawRect(box, border);
+
+    // Bold scanner-style L-brackets at all 4 corners for clear framing.
+    final bracket = Paint()
       ..color = const Color(0xFF4ADE80)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5;
-    canvas.drawRect(box, border);
+      ..strokeWidth = 4.0
+      ..strokeCap = StrokeCap.round;
+    final len = math.min(22.0, math.min(box.width, box.height) / 3);
+    // Top-left
+    canvas.drawLine(box.topLeft, box.topLeft + Offset(len, 0), bracket);
+    canvas.drawLine(box.topLeft, box.topLeft + Offset(0, len), bracket);
+    // Top-right
+    canvas.drawLine(box.topRight, box.topRight + Offset(-len, 0), bracket);
+    canvas.drawLine(box.topRight, box.topRight + Offset(0, len), bracket);
+    // Bottom-left
+    canvas.drawLine(box.bottomLeft, box.bottomLeft + Offset(len, 0), bracket);
+    canvas.drawLine(box.bottomLeft, box.bottomLeft + Offset(0, -len), bracket);
+    // Bottom-right
+    canvas.drawLine(box.bottomRight, box.bottomRight + Offset(-len, 0), bracket);
+    canvas.drawLine(box.bottomRight, box.bottomRight + Offset(0, -len), bracket);
 
     // Corner handles for easy finger dragging.
     final handlePaint = Paint()..color = const Color(0xFF4ADE80);
-    final radius = math.min(8.0, math.min(box.width, box.height) / 4);
+    final radius = math.min(7.0, math.min(box.width, box.height) / 5);
     for (final pt in [box.topLeft, box.topRight, box.bottomLeft, box.bottomRight]) {
       canvas.drawCircle(pt, radius, handlePaint);
     }
   }
 
   @override
-  bool shouldRepaint(covariant _RoiPainter old) => old.box != box;
+  bool shouldRepaint(covariant _RoiPainter old) => old.box != box || old.showBpGuides != showBpGuides;
 }

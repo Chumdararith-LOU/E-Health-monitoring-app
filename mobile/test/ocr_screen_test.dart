@@ -1,4 +1,5 @@
 import 'package:ehealth_mobile/data/types.dart';
+import 'package:ehealth_mobile/screens/record/ocr/roi_crop_view.dart';
 import 'package:ehealth_mobile/screens/record/ocr_screen.dart';
 import 'package:ehealth_mobile/screens/record/reading_form_screen.dart';
 import 'package:ehealth_mobile/state/app_state.dart';
@@ -111,5 +112,33 @@ void main() {
     expect(find.text(state.i18n.t('ocrTitleBp')), findsOneWidget);
     expect(find.text(state.i18n.t('chooseGallery')), findsOneWidget);
     expect(find.text(state.i18n.t('openCamera')), findsOneWidget);
+  });
+
+  testWidgets('RoiCropView renders BP 3-row viewfinder guides and updates rect on drag', (tester) async {
+    Rect latest = const Rect.fromLTRB(0.2, 0.2, 0.8, 0.8);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RoiCropView(
+            imagePath: '/nonexistent/sample.png',
+            initialRect: latest,
+            quarterTurns: 1,
+            showBpGuides: true,
+            onChanged: (r) => latest = r,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(RoiCropView), findsOneWidget);
+    final rotated = tester.widget<RotatedBox>(find.byType(RotatedBox));
+    expect(rotated.quarterTurns, 1);
+
+    // Drag the center of the crop box rightwards and verify onChanged fires.
+    final center = tester.getCenter(find.byType(RoiCropView));
+    await tester.dragFrom(center, const Offset(30, 0));
+    await tester.pump();
+    expect(latest.left, greaterThan(0.2));
   });
 }
