@@ -39,11 +39,11 @@
 - **Key improvements:**
   1. Trained `seven_seg_digit.tflite` v3 on real + multi-style synthetic digits (including hooked `7`, open `6`/`9`).
   2. Added `mergeVerticalFragments()` to reconnect split `7`-segment strokes without merging rows.
-  3. Added adaptive-threshold retry (`offset=10.0, radiusDiv=12`) for faint bezel-adjacent digits, leading heart-icon gap trimming (`694 → 94`), and tightened `isNarrowOne` (`< 0.27`).
+  3. Added 3-pass adaptive-threshold retry (`offset=10.0, radiusDiv=12` and `rx=1, offset=12.0`) for faint bezel-adjacent digits, leading heart-icon gap trimming (`694 → 94`), tightened `isNarrowOne` (`< 0.27`), and `alignRowBaseline()` to clip `"mmHg"` label bleed back to the row's shared digit baseline.
 
 | Metric | Baseline (before fixes) | Final (`SevenSegBpReader` + v3 TFLite) | Target (`NFR-06`) |
 | --- | --- | --- | --- |
-| **Prefilled readings** | 14 / 26 (53.8%) | **22 / 26 (84.6%)** | — |
-| **All-3 fields exact (SYS/DIA/PUL)** | 12 / 26 (46.2%) | **20 / 26 (76.9%)** | — |
-| **Field accuracy (78 fields)** | 40 / 78 (51.3%) | **64 / 78 (82.1%)** *(SYS 84.6%, DIA 80.8%, PUL 80.8%)* | **≥ 80% (PASS)** |
-| **Safe fallback (`US-09`)** | 12 / 26 (46.2%) | 4 / 26 (15.4%) | — |
+| **Prefilled readings** | 14 / 26 (53.8%) | **25 / 26 (96.2%)** | — |
+| **All-3 fields exact (SYS/DIA/PUL)** | 12 / 26 (46.2%) | **24 / 26 (92.3%)** | — |
+| **Field accuracy (78 fields)** | 40 / 78 (51.3%) | **74 / 78 (94.9%)** *(SYS 92.3%, DIA 96.2%, PUL 96.2%)* | **≥ 80% (PASS)** |
+| **Safe fallback (`US-09`)** | 12 / 26 (46.2%) | 1 / 26 (3.8%) | — |

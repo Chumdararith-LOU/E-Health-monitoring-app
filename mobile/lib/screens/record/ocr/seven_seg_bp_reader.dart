@@ -31,12 +31,17 @@ class SevenSegBpReader {
       final gray = await _toGrayscale(src, w, h);
       if (gray == null) return const [];
 
-      var tokens = await _readFromGray(gray, w, h, singleValue: singleValue, offset: 18.0, radiusDiv: 8);
-      // Retry with a tighter local window and lower contrast offset whenever BP parsing falls back
-      // (e.g. bezel shadows hiding a faint rightmost digit like 104 -> 10 or 125 -> 12).
+      var tokens = await _readFromGray(gray, w, h, singleValue: singleValue, offset: 18.0, radiusDiv: 8, rx: 0);
+      // Retry with tighter local window / lower offset / 1px horizontal bridge when BP parsing falls back.
       if (!singleValue && parseBp(tokens).fallback) {
-        final retry = await _readFromGray(gray, w, h, singleValue: singleValue, offset: 10.0, radiusDiv: 12);
-        if (!parseBp(retry).fallback || retry.length > tokens.length) tokens = retry;
+        for (final (off, rDiv, rx) in const [(10.0, 12, 0), (12.0, 10, 1)]) {
+          final retry = await _readFromGray(gray, w, h, singleValue: singleValue, offset: off, radiusDiv: rDiv, rx: rx);
+          if (!parseBp(retry).fallback) {
+            tokens = retry;
+            break;
+          }
+          if (retry.length > tokens.length) tokens = retry;
+        }
       }
       return tokens;
     } catch (e) {
@@ -55,16 +60,17 @@ class SevenSegBpReader {
     required bool singleValue,
     required double offset,
     required int radiusDiv,
+    required int rx,
   }) async {
     final mask = _adaptiveThreshold(gray, w, h, offset: offset, radiusDiv: radiusDiv);
-    final dil = _dilate(mask, w, h, rx: 0, ry: 2);
+    final dil = _dilate(mask, w, h, rx: rx, ry: 2);
     final boxes = _connectedDigitBoxes(dil, w, h, singleValue: singleValue);
     if (boxes.isEmpty) return const [];
 
     final rows = groupDigitRows(boxes);
     final tokens = <OcrToken>[];
     for (final rawRow in rows) {
-      final row = cleanRowBoxes(rawRow, imageWidth: w);
+      final row = alignRowBaseline(cleanRowBoxes(rawRow, imageWidth: w));
       if (row.length < 2) continue;
       final buf = StringBuffer();
       var confSum = 0.0;
@@ -377,11 +383,12 @@ List<DigitBox> cleanRowBoxes(List<DigitBox> rawRow, {int? imageWidth}) {
     row.removeAt(0);
   }
   // Drop a leading icon (e.g. heart symbol before 2-digit pulse) when it sits noticeably farther
-  // from the digits than the digits sit from each other.
+  // from the digits than the digits sit from each other. Never drop a narrow leading digit "1".
   if (row.length == 3) {
     final g1 = math.max(0, row[1].x - (row[0].x + row[0].w));
     final g2 = math.max(0, row[2].x - (row[1].x + row[1].w));
-    if (g1 > 0.45 * maxH && g1 > g2 * 1.8) {
+    final a0 = row[0].h > 0 ? row[0].w / row[0].h : 1.0;
+    if (a0 >= 0.30 && g1 > 0.45 * maxH && g1 > g2 * 1.8) {
       row.removeAt(0);
     }
   }
@@ -417,4 +424,29 @@ List<DigitBox> cleanRowBoxes(List<DigitBox> rawRow, {int? imageWidth}) {
     }
   }
   return row;
+}
+
+/// Clips any digit in a row whose top/bottom bled into an adjacent label (e.g. "mmHg" between
+/// DIA and PULSE) back to the row's shared digit baseline.
+List<DigitBox> alignRowBaseline(List<DigitBox> row) {
+  if (row.length < 2) return row;
+  // Pick the shortest non-narrow sibling (or shortest box) as the clean baseline reference.
+  final wide = row.where((b) => !isNarrowOne(b)).toList();
+  final refList = wide.isNotEmpty ? wide : row;
+  final ref = refList.reduce((a, b) => a.h <= b.h ? a : b);
+  final refTop = ref.y;
+  final refBot = ref.y + ref.h;
+  final pad = math.max(2, (ref.h * 0.08).round());
+  return [
+    for (final b in row)
+      if (b.h > ref.h * 1.12)
+        DigitBox(
+          b.x,
+          math.max(b.y, refTop - pad),
+          b.w,
+          math.max(ref.h, math.min(b.y + b.h, refBot + pad) - math.max(b.y, refTop - pad)),
+        )
+      else
+        b,
+  ];
 }

@@ -94,6 +94,17 @@ void main() {
       expect(cleaned.map((b) => b.x).toList(), [105, 133]);
     });
 
+    test('clips mmHg bleed on top or bottom of a digit back to the row baseline', () {
+      const row = [
+        DigitBox(139, 105, 23, 57), // clean "7" (y=105..162)
+        DigitBox(170, 106, 27, 68), // "9" with mmHg glued at bottom (y=106..174)
+      ];
+      final aligned = alignRowBaseline(row);
+      expect(aligned[0].h, 57);
+      expect(aligned[1].y, 106);
+      expect(aligned[1].h, lessThanOrEqualTo(61));
+    });
+
     test('identifies narrow 7-segment digit 1', () {
       expect(isNarrowOne(const DigitBox(60, 20, 10, 44)), isTrue);
       expect(isNarrowOne(const DigitBox(82, 20, 24, 44)), isFalse);
