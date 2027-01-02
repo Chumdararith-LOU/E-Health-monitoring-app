@@ -83,6 +83,17 @@ void main() {
       expect(merged[1].h, 51);
     });
 
+    test('drops leading heart icon separated by wider gap than the 2-digit pulse (694 -> 94)', () {
+      const raw = [
+        DigitBox(60, 180, 18, 34), // heart icon
+        DigitBox(105, 178, 22, 38), // "9" (gap=27 > 0.45*38 and > 1.8*6)
+        DigitBox(133, 178, 22, 38), // "4" (gap=6)
+      ];
+      final cleaned = cleanRowBoxes(raw);
+      expect(cleaned.length, 2);
+      expect(cleaned.map((b) => b.x).toList(), [105, 133]);
+    });
+
     test('identifies narrow 7-segment digit 1', () {
       expect(isNarrowOne(const DigitBox(60, 20, 10, 44)), isTrue);
       expect(isNarrowOne(const DigitBox(82, 20, 24, 44)), isFalse);

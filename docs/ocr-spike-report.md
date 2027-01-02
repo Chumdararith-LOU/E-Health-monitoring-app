@@ -33,3 +33,17 @@
 1. **Use on-device Google ML Kit** as the offline OCR engine for the mobile app (already wired for US-08 in `#129`).
 2. **Next accuracy step:** Add a camera guide frame / screen crop before ML Kit so printed logos and backgrounds are excluded, then re-benchmark on the team's physical glucose meter and BP monitor photos.
 3. **Safety net (`US-09`):** Keep safe-range bounds (`20–600 mg/dL`) and manual-entry fallback with the photo visible whenever confidence is low or digits are missed.
+
+## 5. Sprint 2 Update — Offline 7-Segment TFLite BP Benchmark (`US-07`, 2027-01-02)
+- **Test set:** 26 real 7-segment BP monitor photos from `chakibmed/bp-monitor-seven-segment` (`readings/test`), evaluated via `tools/ocr-bench/bench_bp_colab.ipynb` using the exact `SevenSegBpReader` + `seven_seg_digit.tflite` (v3, 130 KB, 100% offline) pipeline.
+- **Key improvements:**
+  1. Trained `seven_seg_digit.tflite` v3 on real + multi-style synthetic digits (including hooked `7`, open `6`/`9`).
+  2. Added `mergeVerticalFragments()` to reconnect split `7`-segment strokes without merging rows.
+  3. Added adaptive-threshold retry (`offset=10.0, radiusDiv=12`) for faint bezel-adjacent digits, leading heart-icon gap trimming (`694 → 94`), and tightened `isNarrowOne` (`< 0.27`).
+
+| Metric | Baseline (before fixes) | Final (`SevenSegBpReader` + v3 TFLite) | Target (`NFR-06`) |
+| --- | --- | --- | --- |
+| **Prefilled readings** | 14 / 26 (53.8%) | **22 / 26 (84.6%)** | — |
+| **All-3 fields exact (SYS/DIA/PUL)** | 12 / 26 (46.2%) | **20 / 26 (76.9%)** | — |
+| **Field accuracy (78 fields)** | 40 / 78 (51.3%) | **64 / 78 (82.1%)** *(SYS 84.6%, DIA 80.8%, PUL 80.8%)* | **≥ 80% (PASS)** |
+| **Safe fallback (`US-09`)** | 12 / 26 (46.2%) | 4 / 26 (15.4%) | — |

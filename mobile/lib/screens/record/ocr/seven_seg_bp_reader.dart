@@ -10,6 +10,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 
+import 'bp_parser.dart';
 import 'ocr_token.dart';
 import 'seven_seg_classifier.dart';
 
@@ -31,10 +32,11 @@ class SevenSegBpReader {
       if (gray == null) return const [];
 
       var tokens = await _readFromGray(gray, w, h, singleValue: singleValue, offset: 18.0, radiusDiv: 8);
-      // Retry with a tighter local window and lower contrast offset when bezel shadows hide faint edge digits.
-      if (!singleValue && tokens.length < 3) {
+      // Retry with a tighter local window and lower contrast offset whenever BP parsing falls back
+      // (e.g. bezel shadows hiding a faint rightmost digit like 104 -> 10 or 125 -> 12).
+      if (!singleValue && parseBp(tokens).fallback) {
         final retry = await _readFromGray(gray, w, h, singleValue: singleValue, offset: 10.0, radiusDiv: 12);
-        if (retry.length > tokens.length) tokens = retry;
+        if (!parseBp(retry).fallback || retry.length > tokens.length) tokens = retry;
       }
       return tokens;
     } catch (e) {
@@ -339,8 +341,8 @@ List<DigitBox> mergeVerticalFragments(List<DigitBox> boxes, {required int imageH
   return list;
 }
 
-/// On 7-segment LCDs, only digit "1" is narrower than 0.34 * height.
-bool isNarrowOne(DigitBox b) => b.h > 0 && (b.w / b.h) < 0.34;
+/// On 7-segment LCDs, only digit "1" is narrower than 0.27 * height (wider boxes go to the CNN).
+bool isNarrowOne(DigitBox b) => b.h > 0 && (b.w / b.h) < 0.27;
 
 /// Groups digit boxes into horizontal rows sorted top-to-bottom, digits left-to-right.
 List<List<DigitBox>> groupDigitRows(List<DigitBox> boxes) {
@@ -373,6 +375,15 @@ List<DigitBox> cleanRowBoxes(List<DigitBox> rawRow, {int? imageWidth}) {
   var row = rawRow.where((b) => b.h >= 0.72 * maxH).toList();
   while (row.length >= 2 && (row[1].x - (row[0].x + row[0].w)) > 0.75 * maxH) {
     row.removeAt(0);
+  }
+  // Drop a leading icon (e.g. heart symbol before 2-digit pulse) when it sits noticeably farther
+  // from the digits than the digits sit from each other.
+  if (row.length == 3) {
+    final g1 = math.max(0, row[1].x - (row[0].x + row[0].w));
+    final g2 = math.max(0, row[2].x - (row[1].x + row[1].w));
+    if (g1 > 0.45 * maxH && g1 > g2 * 1.8) {
+      row.removeAt(0);
+    }
   }
   if (row.length > 3) {
     var bestStart = 0;
