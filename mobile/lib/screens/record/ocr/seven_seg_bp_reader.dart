@@ -10,6 +10,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 
+import 'bp_parser.dart';
 import 'ocr_token.dart';
 import 'seven_seg_classifier.dart';
 
@@ -30,49 +31,17 @@ class SevenSegBpReader {
       final gray = await _toGrayscale(src, w, h);
       if (gray == null) return const [];
 
-      final mask = _adaptiveThreshold(gray, w, h);
-      final dil = _dilate(mask, w, h, rx: 0, ry: 2);
-      final boxes = _connectedDigitBoxes(dil, w, h, singleValue: singleValue);
-      if (boxes.isEmpty) return const [];
-
-      final rows = groupDigitRows(boxes);
-      final tokens = <OcrToken>[];
-      for (final rawRow in rows) {
-        final row = cleanRowBoxes(rawRow, imageWidth: w);
-        if (row.length < 2) continue;
-        final buf = StringBuffer();
-        var confSum = 0.0;
-        var valid = true;
-        for (final b in row) {
-          if (isNarrowOne(b)) {
-            buf.write('1');
-            confSum += 85.0;
-            continue;
-          }
-          final patch = _extractPatch24(gray, w, h, b);
-          final pred = await _classifier.classify(patch);
-          if (pred == null) {
-            valid = false;
+      var tokens = await _readFromGray(gray, w, h, singleValue: singleValue, offset: 18.0, radiusDiv: 8, rx: 0);
+      // Retry with tighter local window / lower offset / 1px horizontal bridge when BP parsing falls back.
+      if (!singleValue && parseBp(tokens).fallback) {
+        for (final (off, rDiv, rx) in const [(10.0, 12, 0), (12.0, 10, 1)]) {
+          final retry = await _readFromGray(gray, w, h, singleValue: singleValue, offset: off, radiusDiv: rDiv, rx: rx);
+          if (!parseBp(retry).fallback) {
+            tokens = retry;
             break;
           }
-          buf.write(pred.digit);
-          confSum += pred.confidence * 100.0;
+          if (retry.length > tokens.length) tokens = retry;
         }
-        if (!valid) continue;
-        final text = buf.toString();
-        // Real 7-segment BP/glucose readings never start with '0' (filters buttons like "02" or upside-down "011").
-        if (text.startsWith('0')) continue;
-        final minX = row.map((b) => b.x).reduce(math.min).toDouble();
-        final minY = row.map((b) => b.y).reduce(math.min).toDouble();
-        final maxX = row.map((b) => b.x + b.w).reduce(math.max).toDouble();
-        final maxY = row.map((b) => b.y + b.h).reduce(math.max).toDouble();
-        tokens.add(OcrToken(text, minX, minY, maxX - minX, maxY - minY, confSum / row.length));
-      }
-      if (kDebugMode) {
-        debugPrint(
-          'SevenSegBpReader(single=$singleValue) ${w}x$h boxes=${boxes.length} '
-          'rows=${rows.map((r) => r.length).toList()} tokens=$tokens',
-        );
       }
       return tokens;
     } catch (e) {
@@ -82,6 +51,62 @@ class SevenSegBpReader {
       src.dispose();
       codec.dispose();
     }
+  }
+
+  Future<List<OcrToken>> _readFromGray(
+    Float32List gray,
+    int w,
+    int h, {
+    required bool singleValue,
+    required double offset,
+    required int radiusDiv,
+    required int rx,
+  }) async {
+    final mask = _adaptiveThreshold(gray, w, h, offset: offset, radiusDiv: radiusDiv);
+    final dil = _dilate(mask, w, h, rx: rx, ry: 2);
+    final boxes = _connectedDigitBoxes(dil, w, h, singleValue: singleValue);
+    if (boxes.isEmpty) return const [];
+
+    final rows = groupDigitRows(boxes);
+    final tokens = <OcrToken>[];
+    for (final rawRow in rows) {
+      final row = alignRowBaseline(cleanRowBoxes(rawRow, imageWidth: w));
+      if (row.length < 2) continue;
+      final buf = StringBuffer();
+      var confSum = 0.0;
+      var valid = true;
+      for (final b in row) {
+        if (isNarrowOne(b)) {
+          buf.write('1');
+          confSum += 85.0;
+          continue;
+        }
+        final patch = _extractPatch24(gray, w, h, b);
+        final pred = await _classifier.classify(patch);
+        if (pred == null) {
+          valid = false;
+          break;
+        }
+        buf.write(pred.digit);
+        confSum += pred.confidence * 100.0;
+      }
+      if (!valid) continue;
+      final text = buf.toString();
+      // Real 7-segment BP/glucose readings never start with '0' (filters buttons like "02" or upside-down "011").
+      if (text.startsWith('0')) continue;
+      final minX = row.map((b) => b.x).reduce(math.min).toDouble();
+      final minY = row.map((b) => b.y).reduce(math.min).toDouble();
+      final maxX = row.map((b) => b.x + b.w).reduce(math.max).toDouble();
+      final maxY = row.map((b) => b.y + b.h).reduce(math.max).toDouble();
+      tokens.add(OcrToken(text, minX, minY, maxX - minX, maxY - minY, confSum / row.length));
+    }
+    if (kDebugMode) {
+      debugPrint(
+        'SevenSegBpReader(single=$singleValue, off=$offset) ${w}x$h boxes=${boxes.length} '
+        'rows=${rows.map((r) => r.length).toList()} tokens=$tokens',
+      );
+    }
+    return tokens;
   }
 
   Future<Float32List?> _toGrayscale(ui.Image src, int w, int h) async {
@@ -110,8 +135,8 @@ class SevenSegBpReader {
     return out;
   }
 
-  Uint8List _adaptiveThreshold(Float32List gray, int w, int h) {
-    final r = math.max(8, math.min(w, h) ~/ 8);
+  Uint8List _adaptiveThreshold(Float32List gray, int w, int h, {double offset = 18.0, int radiusDiv = 8}) {
+    final r = math.max(6, math.min(w, h) ~/ radiusDiv);
     final ii = Float64List((h + 1) * (w + 1));
     for (var y = 0; y < h; y++) {
       var rowSum = 0.0;
@@ -132,7 +157,7 @@ class SevenSegBpReader {
             ii[y1 * (w + 1) + x0] +
             ii[y0 * (w + 1) + x0];
         final mean = sum / ((y1 - y0) * (x1 - x0));
-        if (gray[y * w + x] < mean - 18.0) mask[y * w + x] = 1;
+        if (gray[y * w + x] < mean - offset) mask[y * w + x] = 1;
       }
     }
     return mask;
@@ -166,9 +191,10 @@ class SevenSegBpReader {
 
   List<DigitBox> _connectedDigitBoxes(Uint8List mask, int w, int h, {bool singleValue = false}) {
     final vis = Uint8List(w * h);
-    final boxes = <DigitBox>[];
+    final raw = <DigitBox>[];
     final q = Queue<int>();
     final minH = h * (singleValue ? 0.14 : 0.10);
+    final fragMinH = h * 0.05;
     final maxH = h * (singleValue ? 0.90 : 0.48);
     for (var y = 0; y < h; y++) {
       for (var x = 0; x < w; x++) {
@@ -217,17 +243,25 @@ class SevenSegBpReader {
         final bw = maxX - minX + 1;
         final bh = maxY - minY + 1;
         final aspect = bw / bh;
-        final notBorder = singleValue ? (bw < w * 0.65 && bh < h * 0.95) : (minX > 1 && maxX < w - 2);
-        if (bh >= minH && bh <= maxH && notBorder) {
-          if (aspect >= 0.12 && aspect <= 0.95) {
-            boxes.add(DigitBox(minX, minY, bw, bh));
-          } else if (aspect > 0.95 && aspect <= 1.85) {
-            // Two touching digits (e.g. "85" or "97"): split horizontally into two boxes.
-            final half = bw ~/ 2;
-            boxes.add(DigitBox(minX, minY, half, bh));
-            boxes.add(DigitBox(minX + half, minY, bw - half, bh));
-          }
+        // Reject full-frame borders by size instead of pixel edge, so rightmost digits (e.g. pulse) are kept.
+        final notBorder = singleValue ? (bw < w * 0.65 && bh < h * 0.95) : (bw < w * 0.45 && bh < h * 0.48);
+        if (bh >= fragMinH && bh <= maxH && notBorder && aspect >= 0.12 && aspect <= 1.85) {
+          raw.add(DigitBox(minX, minY, bw, bh));
         }
+      }
+    }
+    final merged = mergeVerticalFragments(raw, imageHeight: h, maxH: maxH);
+    final boxes = <DigitBox>[];
+    for (final b in merged) {
+      if (b.h < minH || b.h > maxH) continue;
+      final aspect = b.w / b.h;
+      if (aspect >= 0.12 && aspect <= 0.95) {
+        boxes.add(b);
+      } else if (aspect > 0.95 && aspect <= 1.85) {
+        // Two touching digits (e.g. "85" or "97"): split horizontally into two boxes.
+        final half = b.w ~/ 2;
+        boxes.add(DigitBox(b.x, b.y, half, b.h));
+        boxes.add(DigitBox(b.x + half, b.y, b.w - half, b.h));
       }
     }
     return boxes;
@@ -274,8 +308,47 @@ class DigitBox {
   double get cy => y + h / 2.0;
 }
 
-/// On 7-segment LCDs, only digit "1" is narrower than 0.34 * height.
-bool isNarrowOne(DigitBox b) => b.h > 0 && (b.w / b.h) < 0.34;
+/// Reconnects vertically split 7-segment digits (e.g. "7" whose top hook and bottom bar
+/// separated across a 4–6px gap) without merging separate rows.
+List<DigitBox> mergeVerticalFragments(List<DigitBox> boxes, {required int imageHeight, required double maxH}) {
+  final list = [...boxes]..sort((a, b) => a.y.compareTo(b.y));
+  final maxGap = imageHeight * 0.055;
+  final fragCap = imageHeight * 0.18;
+  var changed = true;
+  while (changed) {
+    changed = false;
+    outer:
+    for (var i = 0; i < list.length; i++) {
+      final a = list[i];
+      for (var j = i + 1; j < list.length; j++) {
+        final b = list[j];
+        final gap = b.y - (a.y + a.h);
+        if (gap > maxGap) break;
+        if (gap < -2) continue;
+        // Both pieces must be partial fragments so a full-height digit never absorbs a fragment from another row.
+        if (a.h > fragCap || b.h > fragCap) continue;
+        final overlapX = math.min(a.x + a.w, b.x + b.w) - math.max(a.x, b.x);
+        if (overlapX < 0.45 * math.min(a.w, b.w)) continue;
+        final nx = math.min(a.x, b.x);
+        final ny = math.min(a.y, b.y);
+        final nr = math.max(a.x + a.w, b.x + b.w);
+        final nb = math.max(a.y + a.h, b.y + b.h);
+        final nw = nr - nx;
+        final nh = nb - ny;
+        if (nh <= maxH && (nw / nh) <= 0.95) {
+          list[i] = DigitBox(nx, ny, nw, nh);
+          list.removeAt(j);
+          changed = true;
+          break outer;
+        }
+      }
+    }
+  }
+  return list;
+}
+
+/// On 7-segment LCDs, only digit "1" is narrower than 0.27 * height (wider boxes go to the CNN).
+bool isNarrowOne(DigitBox b) => b.h > 0 && (b.w / b.h) < 0.27;
 
 /// Groups digit boxes into horizontal rows sorted top-to-bottom, digits left-to-right.
 List<List<DigitBox>> groupDigitRows(List<DigitBox> boxes) {
@@ -305,9 +378,19 @@ List<List<DigitBox>> groupDigitRows(List<DigitBox> boxes) {
 List<DigitBox> cleanRowBoxes(List<DigitBox> rawRow, {int? imageWidth}) {
   if (rawRow.isEmpty) return const [];
   final maxH = rawRow.map((b) => b.h).reduce(math.max);
-  var row = rawRow.where((b) => b.h >= 0.65 * maxH).toList();
-  while (row.length >= 2 && (row[1].x - (row[0].x + row[0].w)) > 0.85 * maxH) {
+  var row = rawRow.where((b) => b.h >= 0.72 * maxH).toList();
+  while (row.length >= 2 && (row[1].x - (row[0].x + row[0].w)) > 0.75 * maxH) {
     row.removeAt(0);
+  }
+  // Drop a leading icon (e.g. heart symbol before 2-digit pulse) when it sits noticeably farther
+  // from the digits than the digits sit from each other. Never drop a narrow leading digit "1".
+  if (row.length == 3) {
+    final g1 = math.max(0, row[1].x - (row[0].x + row[0].w));
+    final g2 = math.max(0, row[2].x - (row[1].x + row[1].w));
+    final a0 = row[0].h > 0 ? row[0].w / row[0].h : 1.0;
+    if (a0 >= 0.30 && g1 > 0.45 * maxH && g1 > g2 * 1.8) {
+      row.removeAt(0);
+    }
   }
   if (row.length > 3) {
     var bestStart = 0;
@@ -341,4 +424,29 @@ List<DigitBox> cleanRowBoxes(List<DigitBox> rawRow, {int? imageWidth}) {
     }
   }
   return row;
+}
+
+/// Clips any digit in a row whose top/bottom bled into an adjacent label (e.g. "mmHg" between
+/// DIA and PULSE) back to the row's shared digit baseline.
+List<DigitBox> alignRowBaseline(List<DigitBox> row) {
+  if (row.length < 2) return row;
+  // Pick the shortest non-narrow sibling (or shortest box) as the clean baseline reference.
+  final wide = row.where((b) => !isNarrowOne(b)).toList();
+  final refList = wide.isNotEmpty ? wide : row;
+  final ref = refList.reduce((a, b) => a.h <= b.h ? a : b);
+  final refTop = ref.y;
+  final refBot = ref.y + ref.h;
+  final pad = math.max(2, (ref.h * 0.08).round());
+  return [
+    for (final b in row)
+      if (b.h > ref.h * 1.12)
+        DigitBox(
+          b.x,
+          math.max(b.y, refTop - pad),
+          b.w,
+          math.max(ref.h, math.min(b.y + b.h, refBot + pad) - math.max(b.y, refTop - pad)),
+        )
+      else
+        b,
+  ];
 }

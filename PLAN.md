@@ -52,7 +52,7 @@ Keep this file at the root of the repository (or in `docs/`) and update it every
 
 - [ ] Patient links (US-03) · 2026-12-24 to 2027-01-11 · PHOLL CHANPHAYUK
 - [ ] Morning reminder (US-17) · 2026-12-24 to 2027-01-11 · SARITH SEYLA
-- [ ] OCR for BP monitor (US-07) · 2026-12-24 to 2027-01-11 · SOPHEAP SOTHIPHAK
+- [x] OCR for BP monitor (US-07) · 2026-12-24 to 2027-01-11 · SOPHEAP SOTHIPHAK
 - [ ] Reports: max/min/average and charts (US-10, US-11) · 2026-12-24 to 2027-01-11 · LOU CHUMDARARITH
 - [ ] Unit and integration tests · 2026-12-24 to 2027-01-11 · LOU CHUMDARARITH
 - [ ] **Milestone: Midterm demo** · 2027-01-11
