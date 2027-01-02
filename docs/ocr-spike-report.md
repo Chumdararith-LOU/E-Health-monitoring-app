@@ -47,3 +47,5 @@
 | **All-3 fields exact (SYS/DIA/PUL)** | 12 / 26 (46.2%) | **24 / 26 (92.3%)** | — |
 | **Field accuracy (78 fields)** | 40 / 78 (51.3%) | **74 / 78 (94.9%)** *(SYS 92.3%, DIA 96.2%, PUL 96.2%)* | **≥ 80% (PASS)** |
 | **Safe fallback (`US-09`)** | 12 / 26 (46.2%) | 1 / 26 (3.8%) | — |
+
+- **Why we did not use end-to-end YOLO digit detection:** A synthetic-trained YOLOv8n 10-class detector (`12.1 MB`) scored only `55.1%` field accuracy (`13/26` all-3 exact) on the same 26 real BP photos due to synthetic-to-real domain gap, whereas `SevenSegBpReader` + v3 CNN achieved **`94.9%`** at **93× smaller size (`130 KB`)**.
